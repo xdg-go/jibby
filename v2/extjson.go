@@ -21,8 +21,6 @@ import (
 
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/bson/bsontype"
-	"go.mongodb.org/mongo-driver/v2/bson/primitive"
 )
 
 // Efficient extended JSON detection:
@@ -458,7 +456,7 @@ func (d *Decoder) convertType(out []byte, typeBytePos int) ([]byte, error) {
 	// If not exactly the extended JSON document we're looking for, copy scratch
 	// to output as a BSON document.
 	if sawBinary != 1 || sawType != 1 || sawOther != 0 ||
-		binaryValue.Type != bsontype.String || subTypeValue.Type != bsontype.String {
+		binaryValue.Type != bson.TypeString || subTypeValue.Type != bson.TypeString {
 		overwriteTypeByte(out, typeBytePos, bsonDocument)
 		out = append(out, scratch...)
 		return out, nil
@@ -646,7 +644,7 @@ func (d *Decoder) convertRegexOptionsSlowPath(out []byte, typeBytePos int) ([]by
 	// If not exactly an extended JSON document, copy scratch to output as
 	// a BSON document.
 	if sawRegex != 1 || sawOptions != 1 || sawOther != 0 ||
-		regexValue.Type != bsontype.String || optionsValue.Type != bsontype.String {
+		regexValue.Type != bson.TypeString || optionsValue.Type != bson.TypeString {
 		overwriteTypeByte(out, typeBytePos, bsonDocument)
 		out = append(out, scratch...)
 		return out, nil
@@ -1447,7 +1445,7 @@ func (d *Decoder) convertNumberDecimal(out []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	d128, err := primitive.ParseDecimal128(string(buf))
+	d128, err := bson.ParseDecimal128(string(buf))
 	if err != nil {
 		return nil, d.parseError(nil, "can't parse Decimal128")
 	}
