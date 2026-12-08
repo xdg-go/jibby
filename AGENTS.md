@@ -11,7 +11,7 @@ jibby is a streaming JSON-to-BSON decoder in Go, with optional MongoDB Extended 
 - **Root** is `github.com/xdg-go/jibby`, built against `go.mongodb.org/mongo-driver` v1.
 - **`v2/`** is `github.com/xdg-go/jibby/v2`, a separate module built against `go.mongodb.org/mongo-driver/v2`, requiring Go 1.19 (the driver's minimum). It is a near-copy of the root package; only `extjson.go`, `doc.go`, `test_test.go`, and `examples_test.go` differ, and v2 adds `fuzz_test.go`. The differences are mostly in import paths and the driver v2 API (`bsontype`/`primitive` merged into `bson`, e.g. `bson.TypeString`, `bson.ParseDecimal128`).
 - A bug fix in shared logic usually needs to land in both trees.
-- `v2/testdata/{JSONTestSuite,jibbytests,mongodb-corpus}` and `v2/testdata/fuzz_seed_corpus` are symlinks into the root `testdata/`. Edit fixtures in the root tree. `v2/testdata/jibbyperf/main.go` is a real copy, ported to the driver v2 API.
+- `v2/testdata/{JSONTestSuite,jibbytests,mongodb-corpus}` and `v2/testdata/fuzz_seed_corpus` (from `testdata/fuzzing/seed_corpus`) are copies of the root `testdata/`, not symlinks, because module zips omit symlinks and v2's tests must pass from the module cache. Edit fixtures in the root tree, then copy them to `v2/testdata/`; the `v2-fixtures` CI job fails if the copies differ. `v2/testdata/jibbyperf/main.go` is a real copy, ported to the driver v2 API.
 
 ## Commands
 

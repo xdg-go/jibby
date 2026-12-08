@@ -18,6 +18,18 @@ jobs:
       uses: actions/checkout@v7
     - name: Test
       run: go test -race ./...
+  v2-fixtures:
+    # v2/testdata holds copies, not symlinks: module zips omit symlinks.
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+    - name: Check v2 fixtures match root testdata
+      run: |
+        diff -r testdata/JSONTestSuite v2/testdata/JSONTestSuite
+        diff -r testdata/jibbytests v2/testdata/jibbytests
+        diff -r testdata/mongodb-corpus v2/testdata/mongodb-corpus
+        diff -r testdata/fuzzing/seed_corpus v2/testdata/fuzz_seed_corpus
   test-v2:
     strategy:
       matrix:
