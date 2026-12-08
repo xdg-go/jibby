@@ -3,7 +3,6 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/xdg-go/jibby.svg)](https://pkg.go.dev/github.com/xdg-go/jibby)
 [![Go Report Card](https://goreportcard.com/badge/github.com/xdg-go/jibby)](https://goreportcard.com/report/github.com/xdg-go/jibby)
 [![Github Actions](https://github.com/xdg-go/jibby/actions/workflows/test.yml/badge.svg)](https://github.com/xdg-go/jibby/actions/workflows/test.yml)
-[![codecov](https://codecov.io/gh/xdg-go/jibby/branch/master/graph/badge.svg)](https://codecov.io/gh/xdg-go/jibby)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 > _jibby: A general term to describe an exceptionally positive vibe, attitude,
@@ -20,6 +19,20 @@ documents.  Key features include:
 * minimal abstraction
 * minimal copy
 * allocation-friendly
+
+# Modules and MongoDB Go driver versions
+
+Jibby uses the MongoDB Go driver internally and for testing.  Two modules
+with the same API track the two major versions of the driver:
+
+| Module | Driver | Minimum Go |
+|---|---|---|
+| `github.com/xdg-go/jibby` | `go.mongodb.org/mongo-driver` (v1) | 1.18 |
+| `github.com/xdg-go/jibby/v2` | `go.mongodb.org/mongo-driver/v2` | 1.25 |
+
+Pick the module that matches the driver your application already uses, so
+your build does not pull in both drivers.  The examples below use the root
+module; for v2, import `github.com/xdg-go/jibby/v2` instead.
 
 # Examples
 
@@ -129,6 +142,12 @@ JSON enabled, respectively.  The `driver bsonrw` figures use the MongoDB Go
 driver in a streaming mode with `bsonrw.NewExtJSONValueReader`.  The `naive
 json->bson` figures use Go's `encoding/json` to decode to
 `map[string]interface{}` and the Go driver's `bson.Marshal` function.
+
+These figures come from the root module's benchmark tool,
+`testdata/jibbyperf`.  The v2 module's copy, `v2/testdata/jibbyperf`, labels
+the driver figure `driver extjson`, because driver v2 merged `bsonrw` into
+`bson`; it decodes each document into `bson.Raw` from
+`bson.NewExtJSONValueReader`.
 
 # Copyright and License
 
