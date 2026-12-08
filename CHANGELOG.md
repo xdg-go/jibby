@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2/v2.0.0 - 2026-12-08
+
+First release of the `github.com/xdg-go/jibby/v2` module.
 
 ### Features
 
@@ -8,24 +10,29 @@
   `go.mongodb.org/mongo-driver/v2` v2.10.1.  Its API matches the root module.
   It requires Go 1.25, the driver's minimum.
 
+### Testing
+
+- Synchronized BSON corpus tests with the MongoDB source corpus.
+- Uses native Go fuzzing (`go test -fuzz`) in place of go-fuzz.  The fuzz
+  seed corpus runs as part of `go test`.
+- CI tests on Go 1.25 plus the two newest Go releases.
+
+## v0.1.10 - 2026-12-08
+
 ### Dependencies
 
-- Bump the root module's MongoDB Go driver dependency from v1.5.1 to
-  v1.17.10.  This raises the root module's minimum Go version from 1.13 to
-  1.18, the driver's minimum.  The older driver's Decimal128 parser took tens
-  of seconds on `$numberDecimal` values with huge exponents (e.g.
+- Bump the MongoDB Go driver dependency from v1.5.1 to v1.17.10, the final
+  v1 release.  This raises the minimum Go version from 1.13 to 1.18, the
+  driver's minimum.  The older driver's Decimal128 parser took tens of
+  seconds on `$numberDecimal` values with huge exponents (e.g.
   `0E+2147483647`); it now takes microseconds.
-- Bump the root module's `github.com/google/uuid` dependency from v1.3.0 to
-  v1.6.0, matching v2.  `$uuid` values with an uppercase `URN:UUID:` prefix
-  are now accepted.
+- Bump the `github.com/google/uuid` dependency from v1.3.0 to v1.6.0.
+  `$uuid` values with an uppercase `URN:UUID:` prefix are now accepted.
 
 ### Testing
 
 - Synchronized BSON corpus tests with the MongoDB source corpus.
-- The v2 module uses native Go fuzzing (`go test -fuzz`) in place of
-  go-fuzz.  The fuzz seed corpus runs as part of `go test`.
-- CI tests the root module on Go 1.18 and the v2 module on Go 1.25, each
-  plus the two newest Go releases.
+- CI tests on Go 1.18 plus the two newest Go releases.
 
 ## v0.1.9 - 2021-10-27
 
