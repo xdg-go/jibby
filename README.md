@@ -28,7 +28,7 @@ with the same API track the two major versions of the driver:
 | Module | Driver | Minimum Go |
 |---|---|---|
 | `github.com/xdg-go/jibby` | `go.mongodb.org/mongo-driver` (v1) | 1.18 |
-| `github.com/xdg-go/jibby/v2` | `go.mongodb.org/mongo-driver/v2` | 1.19 |
+| `github.com/xdg-go/jibby/v2` | `go.mongodb.org/mongo-driver/v2` | 1.25 |
 
 Pick the module that matches the driver your application already uses, so
 your build does not pull in both drivers.  The examples below use the root
