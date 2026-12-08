@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Features
+
+- Added the `github.com/xdg-go/jibby/v2` module, built against
+  `go.mongodb.org/mongo-driver/v2`.  Its API matches the root module.  It
+  requires Go 1.19, the driver v2 minimum.
+
+### Testing
+
+- Synchronized BSON corpus tests with the MongoDB source corpus.
+- The v2 module uses native Go fuzzing (`go test -fuzz`) in place of
+  go-fuzz.  The fuzz seed corpus runs as part of `go test`.
+- CI tests the v2 module on Go 1.19 and the two newest Go releases.
+
 ## v0.1.9 - 2021-10-27
 
 ### Behavior changes

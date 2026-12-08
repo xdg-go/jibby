@@ -9,7 +9,7 @@
 // byte stream while minimizing memory copies.  Only UTF-8 encoding is supported
 // and input text is expected to be well-formed.
 //
-// Extended JSON
+// # Extended JSON
 //
 // Jibby optionally supports the MongoDB Extended JSON v2 format
 // (https://docs.mongodb.com/manual/reference/mongodb-extended-json/index.html).
@@ -22,7 +22,7 @@
 // MongoDB Extended JSON generators should never output escape sequences in keys
 // and number fields anyway.
 //
-// Testing
+// # Testing
 //
 // Jibby is extensively tested.
 //

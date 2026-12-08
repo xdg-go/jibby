@@ -9,10 +9,9 @@ jibby is a streaming JSON-to-BSON decoder in Go, with optional MongoDB Extended 
 ## Two modules: v1 (root) and v2 (`v2/`)
 
 - **Root** is `github.com/xdg-go/jibby`, built against `go.mongodb.org/mongo-driver` v1.
-- **`v2/`** is `github.com/xdg-go/jibby/v2`, a separate module built against `go.mongodb.org/mongo-driver/v2`. It is a near-copy of the root package; only `extjson.go`, `test_test.go`, and `examples_test.go` differ, mostly in import paths and the driver v2 API (`bsontype`/`primitive` merged into `bson`, e.g. `bson.TypeString`, `bson.ParseDecimal128`).
+- **`v2/`** is `github.com/xdg-go/jibby/v2`, a separate module built against `go.mongodb.org/mongo-driver/v2`, requiring Go 1.19 (the driver's minimum). It is a near-copy of the root package; only `extjson.go`, `doc.go`, `test_test.go`, and `examples_test.go` differ, and v2 adds `fuzz_test.go`. The differences are mostly in import paths and the driver v2 API (`bsontype`/`primitive` merged into `bson`, e.g. `bson.TypeString`, `bson.ParseDecimal128`).
 - A bug fix in shared logic usually needs to land in both trees.
-- `v2/testdata/{JSONTestSuite,jibbytests,mongodb-corpus}` and `v2/testdata/fuzzing/seed_corpus` are symlinks into the root `testdata/`. Edit fixtures in the root tree. Go source under `v2/testdata/` (`fuzzing/fuzz.go`, `jibbyperf/main.go`) is a real copy with `/v2` imports.
-- `v2/testdata/jibbyperf` does not yet build: it still imports driver v1-era `bsonrw`/`bsontype` packages.
+- `v2/testdata/{JSONTestSuite,jibbytests,mongodb-corpus}` and `v2/testdata/fuzz_seed_corpus` are symlinks into the root `testdata/`. Edit fixtures in the root tree. `v2/testdata/jibbyperf/main.go` is a real copy, ported to the driver v2 API.
 
 ## Commands
 
@@ -24,11 +23,13 @@ go test -race -coverprofile=coverage.out -covermode=atomic ./...   # what CI run
 go vet ./... && go -C v2 vet ./...
 ```
 
-`go test ./...` at the root does not descend into `v2/` (nested module). CI (`.github/workflows/test.yml`) runs only the root module, on Go 1.13–1.16.
+`go test ./...` at the root does not descend into `v2/` (nested module). CI (`.github/workflows/test.yml`) runs the root module on Go 1.13–1.16 and the v2 module on Go 1.19 plus the two newest releases.
 
-**Benchmark tool:** `go run ./testdata/jibbyperf <file.json>` compares jibby (plain and extjson) against the driver's `bsonrw` ExtJSON reader and a naive `encoding/json` + `bson.Marshal` path.
+**Benchmark tool:** `go run ./testdata/jibbyperf <file.json>` compares jibby (plain and extjson) against the driver's streaming ExtJSON reader and a naive `encoding/json` + `bson.Marshal` path. The v2 copy runs with `go -C v2 run ./testdata/jibbyperf <file.json>`.
 
-**Fuzzing:** `testdata/fuzzing/` is its own module using `go-fuzz` (not native Go fuzzing). Run `./fuzz-prep.sh` there, then `go-fuzz -bin=jibbyfuzz.zip -func=FuzzCrash`. See its README.
+**Fuzzing (v1):** `testdata/fuzzing/` is its own module using `go-fuzz`. Run `./fuzz-prep.sh` there, then `go-fuzz -bin=jibbyfuzz.zip -func=FuzzCrash`. See its README.
+
+**Fuzzing (v2):** native Go fuzzing in `v2/fuzz_test.go`; its seed corpus runs on every `go test`. Fuzz one target at a time: `go -C v2 test -run '^$' -fuzz '^FuzzXJSON$' .` Failing inputs land in `v2/testdata/fuzz/`. Known jibby/driver disagreements are tolerated by `shouldSkip` and `driverFalseNegativeErrStrings`.
 
 ## Architecture
 
