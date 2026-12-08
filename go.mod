@@ -1,8 +1,8 @@
 module github.com/xdg-go/jibby
 
-go 1.13
+go 1.18
 
 require (
 	github.com/google/uuid v1.3.0
-	go.mongodb.org/mongo-driver v1.13.4
+	go.mongodb.org/mongo-driver v1.17.10
 )

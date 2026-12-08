@@ -4,18 +4,17 @@ jobs:
   test:
     strategy:
       matrix:
-        go-version: [1.13.x, 1.14.x, 1.15.x, 1.16.x]
+        # 1.18 is the mongo-driver v1.17 minimum
+        go-version: [1.18.x, oldstable, stable]
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
     - name: Install Go
       uses: actions/setup-go@v7
       with:
         go-version: ${{ matrix.go-version }}
-        # setup-go's cache relies on GOMODCACHE, which Go < 1.15 lacks
-        cache: false
-    - name: Checkout code
-      uses: actions/checkout@v7
     - name: Test
       run: go test -race ./...
   v2-fixtures:

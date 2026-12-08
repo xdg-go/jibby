@@ -10,17 +10,19 @@
 
 ### Dependencies
 
-- Bump the root module's MongoDB Go driver dependency from v1.5.1 to v1.13.4,
-  the newest release that supports Go 1.13.  The older driver's Decimal128
-  parser took tens of seconds on `$numberDecimal` values with huge exponents
-  (e.g. `0E+2147483647`); it now takes microseconds.
+- Bump the root module's MongoDB Go driver dependency from v1.5.1 to
+  v1.17.10.  This raises the root module's minimum Go version from 1.13 to
+  1.18, the driver's minimum.  The older driver's Decimal128 parser took tens
+  of seconds on `$numberDecimal` values with huge exponents (e.g.
+  `0E+2147483647`); it now takes microseconds.
 
 ### Testing
 
 - Synchronized BSON corpus tests with the MongoDB source corpus.
 - The v2 module uses native Go fuzzing (`go test -fuzz`) in place of
   go-fuzz.  The fuzz seed corpus runs as part of `go test`.
-- CI tests the v2 module on Go 1.19 and the two newest Go releases.
+- CI tests the root module on Go 1.18 and the v2 module on Go 1.19, each
+  plus the two newest Go releases.
 
 ## v0.1.9 - 2021-10-27
 

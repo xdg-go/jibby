@@ -23,7 +23,7 @@ go test -race ./...                        # what CI runs (also in v2/)
 go vet ./... && go -C v2 vet ./...
 ```
 
-`go test ./...` at the root does not descend into `v2/` (nested module). CI (`.github/workflows/test.yml`) runs the root module on Go 1.13–1.16 and the v2 module on Go 1.19 plus the two newest releases.
+`go test ./...` at the root does not descend into `v2/` (nested module). CI (`.github/workflows/test.yml`) runs the root module on Go 1.18 and the v2 module on Go 1.19, each plus the two newest releases, and checks that v2's fixture copies match the root.
 
 **Benchmark tool:** `go run ./testdata/jibbyperf <file.json>` compares jibby (plain and extjson) against the driver's streaming ExtJSON reader and a naive `encoding/json` + `bson.Marshal` path. The v2 copy runs with `go -C v2 run ./testdata/jibbyperf <file.json>`.
 
