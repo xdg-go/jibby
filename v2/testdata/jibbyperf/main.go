@@ -13,8 +13,6 @@ import (
 
 	"github.com/xdg-go/jibby/v2"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/bson/bsonrw"
-	"go.mongodb.org/mongo-driver/v2/bson/bsontype"
 )
 
 func main() {
@@ -65,7 +63,7 @@ func benchMongoDriverRW(input []byte) {
 	var err error
 	jsonReader := (bytes.NewReader(input))
 
-	vr, err := bsonrw.NewExtJSONValueReader(jsonReader, false)
+	vr, err := bson.NewExtJSONValueReader(jsonReader, false)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -73,10 +71,10 @@ func benchMongoDriverRW(input []byte) {
 	// first, we need to discover what mode we are in.
 	// 1. doc mode, where each document is separated by 0 or more whitespace
 	// 2. array mode, where each document is an entry in a top-level array
-	var ar bsonrw.ArrayReader
+	var ar bson.ArrayReader
 	switch vr.Type() {
-	case bsontype.EmbeddedDocument:
-	case bsontype.Array:
+	case bson.TypeEmbeddedDocument:
+	case bson.TypeArray:
 		ar, err = vr.ReadArray()
 		if err != nil {
 			log.Fatal(err)
@@ -85,40 +83,37 @@ func benchMongoDriverRW(input []byte) {
 		log.Fatal("JSON format unsupported by Go driver")
 	}
 
-	copier := bsonrw.NewCopier()
+	// Driver v2 doesn't export bsonrw.Copier; decoding into bson.Raw
+	// performs the same document copy.
+	dec := bson.NewDecoder(vr)
 	start := time.Now()
 	for {
 		if ar != nil {
 			evr, err := ar.ReadValue()
 			if err != nil {
-				if err == bsonrw.ErrEOA {
+				if err == bson.ErrEOA {
 					break
 				}
 				log.Fatal(err)
 			}
 
-			if evr.Type() != bsontype.EmbeddedDocument {
+			if evr.Type() != bson.TypeEmbeddedDocument {
 				log.Fatal("JSON format unsupported by Go driver")
 			}
+			dec.Reset(evr)
+		}
 
-			doc, err := copier.CopyDocumentToBytes(evr)
-			if err != nil {
-				log.Fatal(err)
+		var doc bson.Raw
+		err := dec.Decode(&doc)
+		if err != nil {
+			if err == io.EOF {
+				break
 			}
-			_ = doc
-		} else {
-			doc, err := copier.CopyDocumentToBytes(vr)
-			if err != nil {
-				if err == io.EOF {
-					break
-				}
-				log.Fatal(err)
-			}
-			_ = doc
+			log.Fatal(err)
 		}
 	}
 	elapsed := time.Since(start)
-	reportResult("driver bsonrw", len(input), elapsed)
+	reportResult("driver extjson", len(input), elapsed)
 }
 
 func benchNaive(input []byte) {
