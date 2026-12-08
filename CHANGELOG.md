@@ -15,6 +15,9 @@
   1.18, the driver's minimum.  The older driver's Decimal128 parser took tens
   of seconds on `$numberDecimal` values with huge exponents (e.g.
   `0E+2147483647`); it now takes microseconds.
+- Bump the root module's `github.com/google/uuid` dependency from v1.3.0 to
+  v1.6.0, matching v2.  `$uuid` values with an uppercase `URN:UUID:` prefix
+  are now accepted.
 
 ### Testing
 
