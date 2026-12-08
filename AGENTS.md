@@ -19,7 +19,7 @@ jibby is a streaming JSON-to-BSON decoder in Go, with optional MongoDB Extended 
 go test ./...                              # v1 (root module)
 go -C v2 test ./...                        # v2 module
 go test -run 'TestBSONCorpus/int32.json' .  # single test / subtest (corpus subtests are named by file)
-go test -race -coverprofile=coverage.out -covermode=atomic ./...   # what CI runs
+go test -race ./...                        # what CI runs (also in v2/)
 go vet ./... && go -C v2 vet ./...
 ```
 

@@ -17,12 +17,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v7
     - name: Test
-      run: go test -race -coverprofile=coverage.out -covermode=atomic ./...
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v7
-      with:
-        files: ./coverage.out
-        flags: v1
+      run: go test -race ./...
   test-v2:
     strategy:
       matrix:
@@ -42,9 +37,4 @@ jobs:
         go-version: ${{ matrix.go-version }}
         cache-dependency-path: v2/go.sum
     - name: Test
-      run: go test -race -coverprofile=coverage.out -covermode=atomic ./...
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v7
-      with:
-        files: ./v2/coverage.out
-        flags: v2
+      run: go test -race ./...
