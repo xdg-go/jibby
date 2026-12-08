@@ -8,6 +8,13 @@
   `go.mongodb.org/mongo-driver/v2`.  Its API matches the root module.  It
   requires Go 1.19, the driver v2 minimum.
 
+### Dependencies
+
+- Bump the root module's MongoDB Go driver dependency from v1.5.1 to v1.13.4,
+  the newest release that supports Go 1.13.  The older driver's Decimal128
+  parser took tens of seconds on `$numberDecimal` values with huge exponents
+  (e.g. `0E+2147483647`); it now takes microseconds.
+
 ### Testing
 
 - Synchronized BSON corpus tests with the MongoDB source corpus.
