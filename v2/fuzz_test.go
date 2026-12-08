@@ -254,8 +254,8 @@ var driverFalseNegativeErrStrings = map[string]string{
 	"$dbPointer.$id must be BSON type 7, not type 2": "GODRIVER-1501",
 	"control characters not allowed in strings":      "GODRIVER-1503",
 	"but attempted to read embedded document":        "GODRIVER-1504",
-	// driver v2 decodes invalid hex in \u escapes as U+FFFD; v1 rejected it
-	"converting unicode escape": "driver v2 regression",
+	// since v1.5.2, the driver decodes invalid hex in \u escapes as U+FFFD
+	"converting unicode escape": "driver",
 	// driver accepts any $regularExpression options
 	"invalid regular expression option": "driver",
 }
