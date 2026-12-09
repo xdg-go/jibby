@@ -29,6 +29,9 @@
 - Integers of up to 18 digits are parsed without `strconv`, speeding up
   integer-heavy input by about 20%.
 - Arrays with more than 1000 elements no longer allocate for each key.
+- The decoder reads directly from the `bufio.Reader`'s buffer instead of
+  calling `ReadByte` for every character.  Pretty-printed input decodes up to
+  2x faster.
 
 ## v2/v2.0.0 - 2026-12-08
 

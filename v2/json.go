@@ -72,7 +72,7 @@ func (d *Decoder) convertValue(out []byte, typeBytePos int) ([]byte, error) {
 		// us any error.  We can't write the
 		// type byte until the number type is determined (int64, int32, double),
 		// so we pass in the type byte position.
-		_ = d.json.UnreadByte()
+		_ = d.unreadByte()
 		out, err = d.convertNumber(out, typeBytePos)
 		if err != nil {
 			return nil, err
@@ -113,12 +113,12 @@ func (d *Decoder) convertObject(out []byte, outerTypeBytePos int) ([]byte, error
 		return out, nil
 	case '"':
 		// Put back quote for subsequent object parsing
-		_ = d.json.UnreadByte()
+		_ = d.unreadByte()
 
 		// If ExtJSON enabled and `handleExtJSON` returns a buffer, then this
 		// value was extended JSON and the value has been consumed.
 		if d.extJSONAllowed && outerTypeBytePos != topContainer {
-			_ = d.json.UnreadByte()
+			_ = d.unreadByte()
 			buf, err := d.handleExtJSON(out, outerTypeBytePos)
 			if err != nil {
 				return nil, err
@@ -239,7 +239,7 @@ func (d *Decoder) convertArray(out []byte) ([]byte, error) {
 	}
 
 	// Not empty: unread the byte for convertValue to check
-	_ = d.json.UnreadByte()
+	_ = d.unreadByte()
 
 	// Convert the first value
 	index := 0
@@ -303,7 +303,7 @@ func (d *Decoder) convertArrayElement(out []byte, index int) ([]byte, error) {
 
 // convertTrue starts after the 't' for true has been read.
 func (d *Decoder) convertTrue(out []byte) ([]byte, error) {
-	rest, err := d.json.Peek(3)
+	rest, err := d.peek(3)
 	if err != nil {
 		return nil, newReadError(err)
 	}
@@ -314,7 +314,7 @@ func (d *Decoder) convertTrue(out []byte) ([]byte, error) {
 	if rest[0] != 'r' || rest[1] != 'u' || rest[2] != 'e' {
 		return nil, d.parseError([]byte{'t'}, "expecting true")
 	}
-	_, _ = d.json.Discard(3)
+	_, _ = d.discard(3)
 
 	out = append(out, 1)
 	return out, nil
@@ -322,7 +322,7 @@ func (d *Decoder) convertTrue(out []byte) ([]byte, error) {
 
 // convertFalse starts after the 'f' for false has been read.
 func (d *Decoder) convertFalse(out []byte) ([]byte, error) {
-	rest, err := d.json.Peek(4)
+	rest, err := d.peek(4)
 	if err != nil {
 		return nil, newReadError(err)
 	}
@@ -333,7 +333,7 @@ func (d *Decoder) convertFalse(out []byte) ([]byte, error) {
 	if rest[0] != 'a' || rest[1] != 'l' || rest[2] != 's' || rest[3] != 'e' {
 		return nil, d.parseError([]byte{'f'}, "expecting false")
 	}
-	_, _ = d.json.Discard(4)
+	_, _ = d.discard(4)
 
 	out = append(out, 0)
 	return out, nil
@@ -341,7 +341,7 @@ func (d *Decoder) convertFalse(out []byte) ([]byte, error) {
 
 // convertNull starts after the 'n' for null has been read.
 func (d *Decoder) convertNull(out []byte) ([]byte, error) {
-	rest, err := d.json.Peek(3)
+	rest, err := d.peek(3)
 	if err != nil {
 		return nil, newReadError(err)
 	}
@@ -352,7 +352,7 @@ func (d *Decoder) convertNull(out []byte) ([]byte, error) {
 	if rest[0] != 'u' || rest[1] != 'l' || rest[2] != 'l' {
 		return nil, d.parseError([]byte{'n'}, "expecting null")
 	}
-	_, _ = d.json.Discard(3)
+	_, _ = d.discard(3)
 
 	// Nothing to write
 
@@ -382,7 +382,7 @@ func (d *Decoder) convertNumber(out []byte, typeBytePos int) ([]byte, error) {
 		}
 	}
 
-	_, _ = d.json.Discard(len(buf))
+	_, _ = d.discard(len(buf))
 
 	return out, nil
 }
@@ -480,11 +480,11 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 
 	for !terminated {
 		// Peek at everything already buffered, or at least 64 bytes.
-		peekLen := d.json.Buffered()
-		if peekLen < 64 {
-			peekLen = 64
+		var err error
+		buf := d.unconsumed()
+		if len(buf) < 64 {
+			buf, err = d.peek(64)
 		}
-		buf, err := d.json.Peek(peekLen)
 		if err != nil {
 			// here, io.EOF is OK, since we're only peeking and may hit end of
 			// object
@@ -550,7 +550,7 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 					// convert next 4 bytes to rune and append it as UTF-8
 					n, err := strconv.ParseUint(string(buf[i+2:i+6]), 16, 32)
 					if err != nil {
-						_, _ = d.json.Discard(i)
+						_, _ = d.discard(i)
 						return nil, d.parseError(nil, fmt.Sprintf("converting unicode escape: %v", err))
 					}
 					r := rune(int32(n))
@@ -589,7 +589,7 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 								}
 								n, err := strconv.ParseUint(string(buf[i+8:i+12]), 16, 32)
 								if err != nil {
-									_, _ = d.json.Discard(i + 6)
+									_, _ = d.discard(i + 6)
 									return nil, d.parseError(nil, fmt.Sprintf("converting unicode escape: %v", err))
 								}
 								r2 := rune(int32(n))
@@ -613,7 +613,7 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 					out = append(out, []byte(string(r))...)
 				default:
 					msg := fmt.Sprintf("unknown escape '%s'", string(buf[i+1]))
-					_, _ = d.json.Discard(i)
+					_, _ = d.discard(i)
 					return nil, d.parseError(nil, msg)
 				}
 				// Escape is done: go back to needing only one char at a time.
@@ -622,7 +622,7 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 				terminated = true
 				break INNER
 			default:
-				_, _ = d.json.Discard(i)
+				_, _ = d.discard(i)
 				return nil, d.parseError(nil, "control characters not allowed in strings")
 			}
 		}
@@ -630,9 +630,9 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 		// If terminated, closing quote is at index i, so discard i + 1 bytes to include it,
 		// otherwise only discard i bytes to skip the text we've copied.
 		if terminated {
-			_, _ = d.json.Discard(i + 1)
+			_, _ = d.discard(i + 1)
 		} else {
-			_, _ = d.json.Discard(i)
+			_, _ = d.discard(i)
 		}
 	}
 

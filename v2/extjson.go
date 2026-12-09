@@ -65,7 +65,7 @@ import (
 // including the closing terminator.
 func (d *Decoder) handleExtJSON(out []byte, typeBytePos int) ([]byte, error) {
 	// Peek ahead for longest possible extjson key plus surrounding quotes.
-	buf, err := d.json.Peek(20)
+	buf, err := d.peek(20)
 	if err != nil {
 		// May have peeked to end of input, so EOF is OK.
 		if err != io.EOF {
@@ -97,7 +97,7 @@ func (d *Decoder) handleExtJSON(out []byte, typeBytePos int) ([]byte, error) {
 	case 4: // $oid
 		if bytes.Equal(key, jsonOID) {
 			overwriteTypeByte(out, typeBytePos, bsonObjectID)
-			_, _ = d.json.Discard(6)
+			_, _ = d.discard(6)
 			return d.convertOID(out)
 		}
 		return nil, nil
@@ -105,11 +105,11 @@ func (d *Decoder) handleExtJSON(out []byte, typeBytePos int) ([]byte, error) {
 		if bytes.Equal(key, jsonCode) {
 			// Still don't know if this is code or code w/scope, so can't
 			// assign type yet, but we can consume the key.
-			_, _ = d.json.Discard(7)
+			_, _ = d.discard(7)
 			return d.convertCode(out, typeBytePos)
 		} else if bytes.Equal(key, jsonDate) {
 			overwriteTypeByte(out, typeBytePos, bsonDateTime)
-			_, _ = d.json.Discard(7)
+			_, _ = d.discard(7)
 			return d.convertDate(out)
 		} else if bytes.Equal(key, jsonType) {
 			// Still don't know if this is binary or a $type query operator, so
@@ -117,14 +117,14 @@ func (d *Decoder) handleExtJSON(out []byte, typeBytePos int) ([]byte, error) {
 			return d.convertType(out, typeBytePos)
 		} else if bytes.Equal(key, jsonUUID) {
 			overwriteTypeByte(out, typeBytePos, bsonBinary)
-			_, _ = d.json.Discard(7)
+			_, _ = d.discard(7)
 			return d.convertUUID(out)
 		}
 		return nil, nil
 	case 6: // $scope $regex
 		if bytes.Equal(key, jsonScope) {
 			overwriteTypeByte(out, typeBytePos, bsonCodeWithScope)
-			_, _ = d.json.Discard(8)
+			_, _ = d.discard(8)
 			return d.convertScope(out)
 		} else if bytes.Equal(key, jsonRegex) {
 			// Still don't know if this is legacy $regex or a $regex query
@@ -135,19 +135,19 @@ func (d *Decoder) handleExtJSON(out []byte, typeBytePos int) ([]byte, error) {
 	case 7: // $binary $maxKey $minKey $symbol
 		if bytes.Equal(key, jsonBinary) {
 			overwriteTypeByte(out, typeBytePos, bsonBinary)
-			_, _ = d.json.Discard(9)
+			_, _ = d.discard(9)
 			return d.convertBinary(out)
 		} else if bytes.Equal(key, jsonMaxKey) {
 			overwriteTypeByte(out, typeBytePos, bsonMaxKey)
-			_, _ = d.json.Discard(9)
+			_, _ = d.discard(9)
 			return d.convertMinMaxKey(out)
 		} else if bytes.Equal(key, jsonMinKey) {
 			overwriteTypeByte(out, typeBytePos, bsonMinKey)
-			_, _ = d.json.Discard(9)
+			_, _ = d.discard(9)
 			return d.convertMinMaxKey(out)
 		} else if bytes.Equal(key, jsonSymbol) {
 			overwriteTypeByte(out, typeBytePos, bsonSymbol)
-			_, _ = d.json.Discard(9)
+			_, _ = d.discard(9)
 			return d.convertSymbol(out)
 		}
 		return nil, nil
@@ -161,50 +161,50 @@ func (d *Decoder) handleExtJSON(out []byte, typeBytePos int) ([]byte, error) {
 	case 10: // $dbPointer $numberInt $timestamp $undefined
 		if bytes.Equal(key, jsonDbPointer) {
 			overwriteTypeByte(out, typeBytePos, bsonDBPointer)
-			_, _ = d.json.Discard(12)
+			_, _ = d.discard(12)
 			return d.convertDBPointer(out)
 		}
 		if bytes.Equal(key, jsonNumberInt) {
 			overwriteTypeByte(out, typeBytePos, bsonInt32)
-			_, _ = d.json.Discard(12)
+			_, _ = d.discard(12)
 			return d.convertNumberInt(out)
 		}
 		if bytes.Equal(key, jsonTimestamp) {
 			overwriteTypeByte(out, typeBytePos, bsonTimestamp)
-			_, _ = d.json.Discard(12)
+			_, _ = d.discard(12)
 			return d.convertTimestamp(out)
 		}
 		if bytes.Equal(key, jsonUndefined) {
 			overwriteTypeByte(out, typeBytePos, bsonUndefined)
-			_, _ = d.json.Discard(12)
+			_, _ = d.discard(12)
 			return d.convertUndefined(out)
 		}
 		return nil, nil
 	case 11: // $numberLong
 		if bytes.Equal(key, jsonNumberLong) {
 			overwriteTypeByte(out, typeBytePos, bsonInt64)
-			_, _ = d.json.Discard(13)
+			_, _ = d.discard(13)
 			return d.convertNumberLong(out)
 		}
 		return nil, nil
 	case 13: // $numberDouble
 		if bytes.Equal(key, jsonNumberDouble) {
 			overwriteTypeByte(out, typeBytePos, bsonDouble)
-			_, _ = d.json.Discard(15)
+			_, _ = d.discard(15)
 			return d.convertNumberDouble(out)
 		}
 		return nil, nil
 	case 14: // $numberDecimal
 		if bytes.Equal(key, jsonNumberDecimal) {
 			overwriteTypeByte(out, typeBytePos, bsonDecimal128)
-			_, _ = d.json.Discard(16)
+			_, _ = d.discard(16)
 			return d.convertNumberDecimal(out)
 		}
 		return nil, nil
 	case 18: // $regularExpression
 		if bytes.Equal(key, jsonRegularExpression) {
 			overwriteTypeByte(out, typeBytePos, bsonRegex)
-			_, _ = d.json.Discard(20)
+			_, _ = d.discard(20)
 			return d.convertRegularExpression(out)
 		}
 		return nil, nil
@@ -229,7 +229,7 @@ func (d *Decoder) convertOID(out []byte) ([]byte, error) {
 	}
 
 	// peek ahead for 24 bytes and closing quote
-	buf, err := d.json.Peek(25)
+	buf, err := d.peek(25)
 	if err != nil {
 		return nil, newReadError(err)
 	}
@@ -246,7 +246,7 @@ func (d *Decoder) convertOID(out []byte) ([]byte, error) {
 	}
 	out = append(out, xs...)
 
-	_, _ = d.json.Discard(25)
+	_, _ = d.discard(25)
 
 	// Must end with document terminator
 	err = d.readObjectTerminator()
@@ -378,7 +378,7 @@ func (d *Decoder) convertDate(out []byte) ([]byte, error) {
 		if err != nil {
 			return nil, d.parseError(nil, err.Error())
 		}
-		_, _ = d.json.Discard(len(buf) + 1)
+		_, _ = d.discard(len(buf) + 1)
 		var x [8]byte
 		xs := x[0:8]
 		binary.LittleEndian.PutUint64(xs, uint64(epochMillis))
@@ -393,13 +393,13 @@ func (d *Decoder) convertDate(out []byte) ([]byte, error) {
 			return nil, err
 		}
 		// readSpecificKey eats ':' but convertNumberLong wants it so unread it
-		_ = d.json.UnreadByte()
+		_ = d.unreadByte()
 		out, err = d.convertNumberLong(out)
 		if err != nil {
 			return nil, err
 		}
 	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-		_ = d.json.UnreadByte()
+		_ = d.unreadByte()
 		// Unread and reread as Int64
 		epochMillis, err := d.readInt64()
 		if err != nil {
@@ -512,7 +512,7 @@ func (d *Decoder) convertBinarySubType(out []byte, subTypeBytePos int) ([]byte, 
 		return nil, 0, d.parseError(nil, err.Error())
 	}
 	overwriteTypeByte(out, subTypeBytePos, subType)
-	_, _ = d.json.Discard(len(subTypeBytes) + 1)
+	_, _ = d.discard(len(subTypeBytes) + 1)
 
 	return out, subType, nil
 }
@@ -594,7 +594,7 @@ func (d *Decoder) convertRegex(out []byte, typeBytePos int) ([]byte, error) {
 	// Fast path: Peek ahead some amount and look for $regex with object, which
 	// we know isn't extended JSON. 16 bytes is enough even with a little extra
 	// white space.
-	buf, err := d.json.Peek(16)
+	buf, err := d.peek(16)
 	if err != nil {
 		// EOF is OK if we peeked to the end
 		if err != io.EOF {
@@ -743,7 +743,7 @@ func (d *Decoder) convertV2Binary(out []byte) ([]byte, error) {
 				return nil, d.parseError(nil, "subType repeated")
 			}
 			sawSubType = true
-			_, _ = d.json.Discard(len(key) + 1)
+			_, _ = d.discard(len(key) + 1)
 			err = d.readNameSeparator()
 			if err != nil {
 				return nil, err
@@ -768,7 +768,7 @@ func (d *Decoder) convertV2Binary(out []byte) ([]byte, error) {
 				return nil, d.parseError(nil, "base64 repeated")
 			}
 			sawBase64 = true
-			_, _ = d.json.Discard(len(key) + 1)
+			_, _ = d.discard(len(key) + 1)
 			err = d.readNameSeparator()
 			if err != nil {
 				return nil, err
@@ -858,7 +858,7 @@ func (d *Decoder) convertV1Binary(out []byte) ([]byte, error) {
 	if !bytes.Equal(key, jsonType) {
 		return nil, d.parseError(nil, "expected $type")
 	}
-	_, _ = d.json.Discard(len(key) + 1)
+	_, _ = d.discard(len(key) + 1)
 	err = d.readNameSeparator()
 	if err != nil {
 		return nil, err
@@ -935,7 +935,7 @@ func (d *Decoder) convertUUID(out []byte) ([]byte, error) {
 	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
-	_, _ = d.json.Discard(len(buf) + 1)
+	_, _ = d.discard(len(buf) + 1)
 
 	// Must end with document terminator.
 	err = d.readObjectTerminator()
@@ -1010,7 +1010,7 @@ func (d *Decoder) convertOptions(out []byte, typeBytePos int) ([]byte, error) {
 	// Fast path: Peek ahead some amount and look for $regex with object, which
 	// we know isn't extended JSON. 48 bytes is enough even with a little extra
 	// white space to see `"$options" : "islmux", "$regex" : {`
-	buf, err := d.json.Peek(48)
+	buf, err := d.peek(48)
 	if err != nil {
 		// EOF is OK if we peeked to the end
 		if err != io.EOF {
@@ -1064,7 +1064,7 @@ func (d *Decoder) convertDBPointer(out []byte) ([]byte, error) {
 				return nil, d.parseError(nil, "key '$ref' repeated")
 			}
 			sawRef = true
-			_, _ = d.json.Discard(len(key) + 1)
+			_, _ = d.discard(len(key) + 1)
 			err = d.readNameSeparator()
 			if err != nil {
 				return nil, err
@@ -1094,7 +1094,7 @@ func (d *Decoder) convertDBPointer(out []byte) ([]byte, error) {
 				return nil, d.parseError(nil, "key '$id' repeated")
 			}
 			sawID = true
-			_, _ = d.json.Discard(len(key) + 1)
+			_, _ = d.discard(len(key) + 1)
 			err = d.readNameSeparator()
 			if err != nil {
 				return nil, err
@@ -1103,7 +1103,7 @@ func (d *Decoder) convertDBPointer(out []byte) ([]byte, error) {
 			// buffer, reserving the first byte for discovered type.  The type
 			// is known only after the value is consumed, so copy the start of
 			// the value for error context.
-			peek, _ := d.json.Peek(parseErrorContextLength)
+			peek, _ := d.peek(parseErrorContextLength)
 			peek = append([]byte(nil), peek...)
 
 			id, err = d.convertValue(id, 0)
@@ -1177,7 +1177,7 @@ func (d *Decoder) convertNumberInt(out []byte) ([]byte, error) {
 	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
-	_, _ = d.json.Discard(len(buf) + 1)
+	_, _ = d.discard(len(buf) + 1)
 
 	// Must end with document terminator.
 	err = d.readObjectTerminator()
@@ -1214,7 +1214,7 @@ func (d *Decoder) convertTimestamp(out []byte) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		ch, err := d.json.ReadByte()
+		ch, err := d.readByte()
 		if err != nil {
 			return nil, newReadError(err)
 		}
@@ -1322,7 +1322,7 @@ func (d *Decoder) convertUndefined(out []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	buf, err := d.json.Peek(3)
+	buf, err := d.peek(3)
 	if err != nil {
 		return nil, newReadError(err)
 	}
@@ -1330,7 +1330,7 @@ func (d *Decoder) convertUndefined(out []byte) ([]byte, error) {
 		return nil, d.parseError([]byte{'t'}, "expected 'true'")
 	}
 
-	_, _ = d.json.Discard(3)
+	_, _ = d.discard(3)
 
 	// Must end with document terminator.
 	err = d.readObjectTerminator()
@@ -1370,7 +1370,7 @@ func (d *Decoder) convertNumberLong(out []byte) ([]byte, error) {
 	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
-	_, _ = d.json.Discard(len(buf) + 1)
+	_, _ = d.discard(len(buf) + 1)
 
 	// Must end with document terminator.
 	err = d.readObjectTerminator()
@@ -1417,7 +1417,7 @@ func (d *Decoder) convertNumberDouble(out []byte) ([]byte, error) {
 	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
-	_, _ = d.json.Discard(len(buf) + 1)
+	_, _ = d.discard(len(buf) + 1)
 
 	// Must end with document terminator.
 	err = d.readObjectTerminator()
@@ -1461,7 +1461,7 @@ func (d *Decoder) convertNumberDecimal(out []byte) ([]byte, error) {
 	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
-	_, _ = d.json.Discard(len(buf) + 1)
+	_, _ = d.discard(len(buf) + 1)
 
 	// Must end with document terminator.
 	err = d.readObjectTerminator()
@@ -1510,7 +1510,7 @@ func (d *Decoder) convertRegularExpression(out []byte) ([]byte, error) {
 				return nil, d.parseError(nil, "key 'pattern' repeated")
 			}
 			sawPattern = true
-			_, _ = d.json.Discard(len(key))
+			_, _ = d.discard(len(key))
 			err = d.readNextChar('"')
 			if err != nil {
 				return nil, err
@@ -1548,7 +1548,7 @@ func (d *Decoder) convertRegularExpression(out []byte) ([]byte, error) {
 				return nil, d.parseError(nil, "key 'options' repeated")
 			}
 			sawOptions = true
-			_, _ = d.json.Discard(len(key))
+			_, _ = d.discard(len(key))
 			err = d.readNextChar('"')
 			if err != nil {
 				return nil, err
@@ -1628,7 +1628,7 @@ func (d *Decoder) convertBase64(out []byte) ([]byte, error) {
 	for !terminated {
 		// peek ahead 64 bytes.  N.B. Must be multiple of 4 because 4 base64
 		// bytes become 3 decoded bytes.
-		buf, err := d.json.Peek(64)
+		buf, err := d.peek(64)
 		if err != nil {
 			// here, io.EOF is OK, since we're only peeking and may hit end of
 			// object
@@ -1658,12 +1658,12 @@ func (d *Decoder) convertBase64(out []byte) ([]byte, error) {
 				return nil, d.parseError(nil, fmt.Sprintf("error parsing base64 data: %s", err))
 			}
 			out = append(out, xs[0:n]...)
-			_, _ = d.json.Discard(len(buf))
+			_, _ = d.discard(len(buf))
 		}
 
 		// If terminated, discard the closing quote.
 		if terminated {
-			_, _ = d.json.Discard(1)
+			_, _ = d.discard(1)
 		}
 	}
 

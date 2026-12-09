@@ -403,3 +403,38 @@ func testDepthLimit(t *testing.T, input string) {
 	}
 
 }
+
+// TestDecodeReaderPosition checks that Decode leaves the bufio.Reader
+// positioned just after the decoded object, and resumes correctly when the
+// caller reads from it between calls.
+func TestDecodeReaderPosition(t *testing.T) {
+	input := `{"a":"x"}  !{"b":1} rest`
+	r := bufio.NewReaderSize(strings.NewReader(input), 8192)
+	dec, err := NewDecoder(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = dec.Decode(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.Peek(r.Buffered()); string(got) != `  !{"b":1} rest` {
+		t.Fatalf("after first Decode, reader holds %q", got)
+	}
+
+	// Caller consumes the separator itself.
+	if _, err = r.Discard(3); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := dec.Decode(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "0c0000001062000100000000"; hex.EncodeToString(got) != want {
+		t.Fatalf("second Decode: got %x, want %s", got, want)
+	}
+	if rest, _ := r.Peek(r.Buffered()); string(rest) != ` rest` {
+		t.Fatalf("after second Decode, reader holds %q", rest)
+	}
+}

@@ -31,6 +31,11 @@ type Decoder struct {
 	json           *bufio.Reader
 	maxDepth       int
 	scratchPool    *sync.Pool
+
+	// Input window over d.json's buffer; see window.go.
+	window    []byte
+	consumed  int
+	canUnread bool
 }
 
 // NewDecoder returns a new decoder.  If a UTF-8 byte-order-mark (BOM) exists,
@@ -60,6 +65,8 @@ func NewDecoder(json *bufio.Reader) (*Decoder, error) {
 			New: func() interface{} { buf := make([]byte, 0, 256); return &buf },
 		},
 	}
+	d.refreshWindow()
+	defer d.syncWindow()
 
 	ch, err := d.readAfterWS()
 	if err != nil {
@@ -75,7 +82,7 @@ func NewDecoder(json *bufio.Reader) (*Decoder, error) {
 	case '[':
 		d.arrayStarted = true
 	default:
-		_ = d.json.UnreadByte()
+		_ = d.unreadByte()
 	}
 
 	return d, nil
@@ -104,6 +111,12 @@ func (d *Decoder) Decode(buf []byte) ([]byte, error) {
 		return nil, io.EOF
 	}
 
+	// The caller may have used d.json between calls, so start from its
+	// current state, and leave it positioned after the consumed input.
+	d.refreshWindow()
+	d.canUnread = false
+	defer d.syncWindow()
+
 	ch, err := d.readAfterWS()
 	if err != nil {
 		// Before an object is read, EOF is a valid response that
@@ -116,7 +129,7 @@ func (d *Decoder) Decode(buf []byte) ([]byte, error) {
 
 	switch ch {
 	case '{':
-		_ = d.json.UnreadByte()
+		_ = d.unreadByte()
 	case ']':
 		// This case will only occur for an empty top-level array: `[]`.
 		// Otherwise, the closing array bracket is read after an object.
@@ -159,19 +172,22 @@ func (d *Decoder) Decode(buf []byte) ([]byte, error) {
 // readAfterWS discards JSON white space and returns the next character.
 // Any error that occurs is returned without wrapping.
 func (d *Decoder) readAfterWS() (byte, error) {
-	var ch byte
-	var err error
 	for {
-		ch, err = d.json.ReadByte()
-		if err != nil {
+		for d.consumed < len(d.window) {
+			ch := d.window[d.consumed]
+			d.consumed++
+			switch ch {
+			case ' ', '\t', '\n', '\r':
+			default:
+				d.canUnread = true
+				return ch, nil
+			}
+		}
+		if err := d.fillWindow(); err != nil {
 			// Don't use newReadError here as we don't know if there must be
 			// another character.  Let the caller decide.
+			d.canUnread = false
 			return 0, err
-		}
-		switch ch {
-		case ' ', '\t', '\n', '\r':
-		default:
-			return ch, nil
 		}
 	}
 }
@@ -183,7 +199,7 @@ func (d *Decoder) skipWS() error {
 	if err != nil {
 		return err
 	}
-	_ = d.json.UnreadByte()
+	_ = d.unreadByte()
 	return nil
 }
 
@@ -205,7 +221,7 @@ func (d *Decoder) readCharAfterWS(b byte) error {
 // errors otherwise.  Any read error is returned, with EOF upgraded to
 // io.ErrUnexpectedEOF.
 func (d *Decoder) readNextChar(b byte) error {
-	ch, err := d.json.ReadByte()
+	ch, err := d.readByte()
 	if err != nil {
 		return newReadError(err)
 	}
@@ -253,7 +269,7 @@ func (d *Decoder) readQuoteStart() error {
 //
 // NOTE: JSON string escapes (`\n`, etc.) are not supported/interpreted.
 func (d *Decoder) peekBoundedQuote(minLen, maxLen int, label string) ([]byte, error) {
-	buf, err := d.json.Peek(maxLen)
+	buf, err := d.peek(maxLen)
 	if err != nil {
 		if err != io.EOF {
 			return nil, newReadError(err)
@@ -288,7 +304,7 @@ func (d *Decoder) readSpecificKey(expected []byte) error {
 	if !bytes.Equal(key, expected) {
 		return d.parseError(nil, fmt.Sprintf("expected %q", string(expected)))
 	}
-	_, _ = d.json.Discard(len(key) + 1)
+	_, _ = d.discard(len(key) + 1)
 	err = d.readNameSeparator()
 	if err != nil {
 		return err
@@ -310,7 +326,7 @@ func (d *Decoder) peekNumber() ([]byte, bool, error) {
 	var isFloat bool
 	var terminated bool
 
-	buf, err := d.json.Peek(doublePeekWidth)
+	buf, err := d.peek(doublePeekWidth)
 	if err != nil {
 		// here, io.EOF is OK, since we're peeking and may hit end of
 		// object within the peek width.
@@ -333,14 +349,14 @@ LOOP:
 		case '.':
 			isFloat = true
 			if i < len(buf)-1 && (buf[i+1] < '0' || buf[i+1] > '9') {
-				_, _ = d.json.Discard(i)
+				_, _ = d.discard(i)
 				return nil, false, d.parseError(nil, "decimal must be followed by digit")
 			}
 		case ' ', '\t', '\n', '\r', ',', ']', '}':
 			terminated = true
 			break LOOP
 		case '_':
-			_, _ = d.json.Discard(i)
+			_, _ = d.discard(i)
 			return nil, false, d.parseError(nil, "invalid character in number")
 		}
 	}
@@ -405,7 +421,7 @@ func (d *Decoder) peekInt64() ([]byte, error) {
 func (d *Decoder) peekInt(intWidth int) ([]byte, error) {
 	var terminated bool
 
-	buf, err := d.json.Peek(intWidth)
+	buf, err := d.peek(intWidth)
 	if err != nil {
 		// here, io.EOF is OK, since we're peeking and may hit end of
 		// object
@@ -472,7 +488,7 @@ func (d *Decoder) readUint32() (uint32, error) {
 	if err != nil {
 		return 0, d.parseError(nil, fmt.Sprintf("uint conversion: %v", err))
 	}
-	_, _ = d.json.Discard(len(buf))
+	_, _ = d.discard(len(buf))
 	return uint32(n), nil
 }
 
@@ -487,7 +503,7 @@ func (d *Decoder) readInt64() (int64, error) {
 	if err != nil {
 		return 0, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
 	}
-	_, _ = d.json.Discard(len(buf))
+	_, _ = d.discard(len(buf))
 	return int64(n), nil
 }
 
@@ -496,7 +512,7 @@ const parseErrorContextLength = 10
 // parseError returns an error with a message and some context for where it occurs.
 func (d *Decoder) parseError(startingAt []byte, msg string) error {
 	if len(startingAt) < parseErrorContextLength {
-		after, err := d.json.Peek(parseErrorContextLength - len(startingAt))
+		after, err := d.peek(parseErrorContextLength - len(startingAt))
 		if len(after) > 0 {
 			startingAt = append(startingAt, after...)
 		}
