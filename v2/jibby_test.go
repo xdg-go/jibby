@@ -511,3 +511,98 @@ func TestDecodeSplitReads(t *testing.T) {
 		}
 	}
 }
+
+// buffered returns the bytes r holds without reading more.
+func buffered(r *bufio.Reader) string {
+	b, _ := r.Peek(r.Buffered())
+	return string(b)
+}
+
+// TestDecodeReaderPositionArray checks the reader position after NewDecoder
+// and each Decode of a top-level array.
+func TestDecodeReaderPositionArray(t *testing.T) {
+	r := bufio.NewReaderSize(strings.NewReader(`  [{"a":1} , {"b":2}] rest`), 8192)
+	dec, err := NewDecoder(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := buffered(r); got != `{"a":1} , {"b":2}] rest` {
+		t.Fatalf("after NewDecoder, reader holds %q", got)
+	}
+
+	want := []string{` {"b":2}] rest`, ` rest`, ` rest`}
+	for i, w := range want {
+		_, err := dec.Decode(nil)
+		if i < 2 && err != nil {
+			t.Fatalf("Decode %d: %v", i+1, err)
+		}
+		if i == 2 && err != io.EOF {
+			t.Fatalf("Decode %d: got %v; want io.EOF", i+1, err)
+		}
+		if got := buffered(r); got != w {
+			t.Fatalf("after Decode %d, reader holds %q; want %q", i+1, got, w)
+		}
+	}
+}
+
+// TestDecodeReaderPositionAfterError pins where a failed Decode leaves the
+// reader.  The positions match the decoder before it read through a window;
+// they are not a documented contract.
+func TestDecodeReaderPositionAfterError(t *testing.T) {
+	cases := []struct {
+		input string
+		rest  string
+	}{
+		{`{"a":x} rest`, `} rest`},
+		{`{"a":1,} rest`, ` rest`},
+		{`{"a":"b\q"} rest`, `\q"} rest`},
+		{`{"a":12x} rest`, `12x} rest`},
+		{`[{"a":1} {"b":2}] rest`, `"b":2}] rest`},
+	}
+	for _, c := range cases {
+		r := bufio.NewReaderSize(strings.NewReader(c.input), 8192)
+		dec, err := NewDecoder(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = dec.Decode(nil); err == nil {
+			t.Fatalf("%s: expected error", c.input)
+		}
+		if got := buffered(r); got != c.rest {
+			t.Errorf("%s: reader holds %q; want %q", c.input, got, c.rest)
+		}
+	}
+}
+
+// TestDecodeReaderPositionAfterRefill has the caller read between Decode
+// calls in a way that makes bufio move its buffered bytes and read more, so
+// the next Decode must not reuse its old view of the buffer.
+func TestDecodeReaderPositionAfterRefill(t *testing.T) {
+	first := `{"p":"` + strings.Repeat("a", 8100) + `"}`
+	tail := strings.Repeat("x", 9000) // fills the refill, overwriting the old window bytes
+	r := bufio.NewReaderSize(strings.NewReader(first+`{"b":1}`+tail), 8192)
+	dec, err := NewDecoder(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = dec.Decode(nil); err != nil {
+		t.Fatal(err)
+	}
+	if r.Buffered() >= 300 {
+		t.Fatalf("test setup: %d bytes buffered; Peek(300) must refill", r.Buffered())
+	}
+	if b, err := r.Peek(300); err != nil || !strings.HasPrefix(string(b), `{"b":1}x`) {
+		t.Fatalf("caller Peek: got %.10q, %v", b, err)
+	}
+
+	got, err := dec.Decode(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "0c0000001062000100000000"; hex.EncodeToString(got) != want {
+		t.Fatalf("second Decode: got %x, want %s", got, want)
+	}
+	if rest, _ := io.ReadAll(r); string(rest) != tail {
+		t.Fatalf("after second Decode, reader holds %d bytes; want %d x's", len(rest), len(tail))
+	}
+}
