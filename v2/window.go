@@ -13,7 +13,9 @@ import "bufio"
 // the window have been read by the decoder but not yet discarded from d.json.
 // Reading from the window avoids a bufio call per byte.  The methods below
 // mirror the bufio.Reader methods of the same names, including when
-// unreadByte may succeed.
+// unreadByte may succeed, with one exception: after readByte fails, bufio can
+// unread the byte before the failure, but unreadByte fails.  The decoder never
+// unreads after a failed read.
 //
 // Any call on d.json must be preceded by syncWindow and followed by
 // refreshWindow, because bufio may move or overwrite its buffer.

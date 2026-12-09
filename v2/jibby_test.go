@@ -113,7 +113,7 @@ func testPassingConversion(t *testing.T, f string, allowedErrStrings []string) {
 		t.Fatalf("error reading %s: %v", f, err)
 	}
 	text = objectify(text)
-	jibbyGot, err := convertWithJibby(text)
+	jibbyGot, err := convertWithJibby(t, text)
 	if err != nil {
 		for _, v := range allowedErrStrings {
 			if strings.Contains(err.Error(), v) {
@@ -183,6 +183,23 @@ func testFailingConversion(t *testing.T, f string) {
 	if err == nil {
 		t.Fatalf("expected error but got none for '%s' ('%s')", string(text), hex.EncodeToString(jibbyGot))
 	}
+
+	for _, size := range readChunkSizes {
+		chunkedErr := decodeStreamError(&chunkedReader{bytes.NewReader(text), size})
+		if errString(chunkedErr) != errString(err) {
+			t.Errorf("%d-byte reads: got error %q; single buffer gave %q", size, errString(chunkedErr), errString(err))
+		}
+	}
+}
+
+// decodeStreamError decodes documents from r until one fails, and returns
+// that error.
+func decodeStreamError(r io.Reader) error {
+	jib, err := NewDecoder(bufio.NewReader(r))
+	for err == nil {
+		_, err = jib.Decode(make([]byte, 0, 256))
+	}
+	return err
 }
 
 // TestStreaming has tests for document streams, including different formats,
@@ -436,5 +453,61 @@ func TestDecodeReaderPosition(t *testing.T) {
 	}
 	if rest, _ := r.Peek(r.Buffered()); string(rest) != ` rest` {
 		t.Fatalf("after second Decode, reader holds %q", rest)
+	}
+}
+
+// splitReader returns its input in two reads: the first n bytes, then the
+// rest.
+type splitReader struct {
+	input []byte
+	n     int
+}
+
+func (s *splitReader) Read(p []byte) (int, error) {
+	if len(s.input) == 0 {
+		return 0, io.EOF
+	}
+	n := s.n
+	if n == 0 || n > len(s.input) {
+		n = len(s.input)
+	}
+	n = copy(p, s.input[:n])
+	s.input = s.input[n:]
+	s.n = 0
+	return n, nil
+}
+
+// TestDecodeSplitReads ends the first read at every offset of each document.
+// A long string precedes each value, so scanning reaches the value with the
+// whole first read buffered, and the value straddles the end of the input
+// window at each offset in turn.
+func TestDecodeSplitReads(t *testing.T) {
+	pad := strings.Repeat("a", 100)
+	values := []string{
+		`"` + pad + `\ud83d\ude00z"`,
+		`"` + pad + `\ud83d\u00e9z"`,
+		`"` + pad + `\ud83dxyzwvuts"`,
+		`"` + pad + `\ud83d\nz"`,
+		`"` + pad + `\u00e9\n\"z"`,
+		`"` + pad + `\ud83d\uzzzz"`,
+		`{"$numberInt":"123"}`,
+		`{"$numberLong":"-1234567890123"}`,
+		`{"$numberDouble":"1.5e10"}`,
+		`{"$numberInt":"12x"}`,
+		`-12345.678e9`,
+		`123456789012345678901`,
+		`[` + strings.Repeat(" ", 40) + `true,` + strings.Repeat("\n", 20) + `null]`,
+	}
+	for _, v := range values {
+		input := []byte(`{"p":"` + pad + `","v":` + v + `}`)
+		for _, extJSON := range []bool{false, true} {
+			want, wantErr := decodeFirst(bytes.NewReader(input), extJSON, 200)
+			for n := 1; n < len(input); n++ {
+				got, err := decodeFirst(&splitReader{input, n}, extJSON, 200)
+				if errString(err) != errString(wantErr) || !bytes.Equal(got, want) {
+					t.Fatalf("%s with extJSON %v, split at %d:\ngot  %x, %v\nwant %x, %v", v, extJSON, n, got, err, want, wantErr)
+				}
+			}
+		}
 	}
 }
