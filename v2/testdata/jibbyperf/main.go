@@ -9,6 +9,7 @@ import (
 	"io/ioutil"
 	"log"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/xdg-go/jibby/v2"
@@ -24,13 +25,36 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	benchJibby(jsonData, false)
-	benchJibby(jsonData, true)
-	benchMongoDriverRW(jsonData)
-	benchNaive(jsonData)
+	measure("jibby", jsonData, func(in []byte) time.Duration { return benchJibby(in, false) })
+	measure("jibby extjson", jsonData, func(in []byte) time.Duration { return benchJibby(in, true) })
+	measure("driver extjson", jsonData, benchMongoDriverRW)
+	measure("naive json->bson", jsonData, benchNaive)
 }
 
-func benchJibby(input []byte, extJSON bool) {
+// One pass over a small file takes about a millisecond, too short to time
+// reliably, so measure repeats each pass at least minRuns times and for at
+// least minTime.
+const (
+	minRuns = 5
+	minTime = time.Second
+)
+
+// measure reports the median throughput of pass over input, after one
+// untimed warm-up pass.  pass returns the time it took.
+func measure(label string, input []byte, pass func([]byte) time.Duration) {
+	pass(input)
+	var times []time.Duration
+	var total time.Duration
+	for len(times) < minRuns || total < minTime {
+		elapsed := pass(input)
+		times = append(times, elapsed)
+		total += elapsed
+	}
+	slices.Sort(times)
+	reportResult(label, len(input), times[len(times)/2])
+}
+
+func benchJibby(input []byte, extJSON bool) time.Duration {
 	bson := make([]byte, 0, 256)
 
 	jsonReader := bufio.NewReader(bytes.NewReader(input))
@@ -51,15 +75,10 @@ func benchJibby(input []byte, extJSON bool) {
 			log.Fatal(err)
 		}
 	}
-	elapsed := time.Since(start)
-	label := "jibby"
-	if extJSON {
-		label = label + " extjson"
-	}
-	reportResult(label, len(input), elapsed)
+	return time.Since(start)
 }
 
-func benchMongoDriverRW(input []byte) {
+func benchMongoDriverRW(input []byte) time.Duration {
 	var err error
 	jsonReader := (bytes.NewReader(input))
 
@@ -112,11 +131,10 @@ func benchMongoDriverRW(input []byte) {
 			log.Fatal(err)
 		}
 	}
-	elapsed := time.Since(start)
-	reportResult("driver extjson", len(input), elapsed)
+	return time.Since(start)
 }
 
-func benchNaive(input []byte) {
+func benchNaive(input []byte) time.Duration {
 	jsonReader := (bytes.NewReader(input))
 	dec := json.NewDecoder(jsonReader)
 
@@ -133,11 +151,10 @@ func benchNaive(input []byte) {
 		}
 		_ = buf
 	}
-	elapsed := time.Since(start)
-	reportResult("naive json->bson", len(input), elapsed)
+	return time.Since(start)
 }
 
 func reportResult(label string, size int, elapsed time.Duration) {
-	throughput := float64(size) / float64(elapsed.Microseconds())
+	throughput := float64(size) / 1e6 / elapsed.Seconds()
 	fmt.Printf("%16s %.2f MB/s\n", label, throughput)
 }
