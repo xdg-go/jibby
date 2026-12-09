@@ -38,6 +38,12 @@
 - String and white space scanning test eight bytes at a time.  Long strings
   decode about 75% faster.
 
+### Changes
+
+- The decoder looks ahead by different amounts than before, so a read error
+  other than `io.EOF` may surface in a different `Decode` call, or not at all
+  when it follows the last document.
+
 ## v2/v2.0.0 - 2026-12-08
 
 First release of the `github.com/xdg-go/jibby/v2` module.
