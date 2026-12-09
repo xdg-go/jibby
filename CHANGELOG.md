@@ -44,6 +44,12 @@
   other than `io.EOF` may surface in a different `Decode` call, or not at all
   when it follows the last document.
 
+### Fixes
+
+- Parse errors for an invalid `$regularExpression` option or a `$dbPointer`
+  `$id` of the wrong type no longer repeat input in their context when the
+  error is near the end of input.
+
 ## v2/v2.0.0 - 2026-12-08
 
 First release of the `github.com/xdg-go/jibby/v2` module.
