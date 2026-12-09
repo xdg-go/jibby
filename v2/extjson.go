@@ -1411,35 +1411,39 @@ func (d *Decoder) convertCompactNumber(out []byte, typeBytePos int) ([]byte, boo
 	}
 	value := rest[:valueLen]
 
-	var converted []byte
 	var err error
 	switch bsonType {
 	case bsonDouble:
-		converted, err = d.appendNumberDouble(out, value)
+		var bits uint64
+		if bits, err = parseNumberDouble(value); err == nil {
+			out = binary.LittleEndian.AppendUint64(out, bits)
+		}
 	case bsonInt32:
-		converted, err = d.appendNumberInt(out, value)
+		var n int32
+		if n, err = parseNumberInt(value); err == nil {
+			out = binary.LittleEndian.AppendUint32(out, uint32(n))
+		}
 	default:
-		converted, err = d.appendNumberLong(out, value)
+		var n int64
+		if n, err = parseNumberLong(value); err == nil {
+			out = binary.LittleEndian.AppendUint64(out, uint64(n))
+		}
 	}
 	if err != nil {
 		return nil, false
 	}
 
-	overwriteTypeByte(converted, typeBytePos, bsonType)
+	overwriteTypeByte(out, typeBytePos, bsonType)
 	_, _ = d.discard(len(prefix) + valueLen + 2)
-	return converted, true
+	return out, true
 }
 
 // appendNumberInt appends the int32 in the quoted string value of a
 // $numberInt.
 func (d *Decoder) appendNumberInt(out []byte, buf []byte) ([]byte, error) {
-	n, ok := parseShortInt(buf)
-	if !ok || n < math.MinInt32 || n > math.MaxInt32 {
-		var err error
-		n, err = strconv.ParseInt(string(buf), 10, 32)
-		if err != nil {
-			return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
-		}
+	n, err := parseNumberInt(buf)
+	if err != nil {
+		return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
 	}
 	return binary.LittleEndian.AppendUint32(out, uint32(n)), nil
 }
@@ -1447,13 +1451,9 @@ func (d *Decoder) appendNumberInt(out []byte, buf []byte) ([]byte, error) {
 // appendNumberLong appends the int64 in the quoted string value of a
 // $numberLong.
 func (d *Decoder) appendNumberLong(out []byte, buf []byte) ([]byte, error) {
-	n, ok := parseShortInt(buf)
-	if !ok {
-		var err error
-		n, err = strconv.ParseInt(string(buf), 10, 64)
-		if err != nil {
-			return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
-		}
+	n, err := parseNumberLong(buf)
+	if err != nil {
+		return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
 	}
 	return binary.LittleEndian.AppendUint64(out, uint64(n)), nil
 }
@@ -1461,17 +1461,48 @@ func (d *Decoder) appendNumberLong(out []byte, buf []byte) ([]byte, error) {
 // appendNumberDouble appends the float64 in the quoted string value of a
 // $numberDouble.
 func (d *Decoder) appendNumberDouble(out []byte, buf []byte) ([]byte, error) {
-	n, err := strconv.ParseFloat(string(buf), 64)
+	bits, err := parseNumberDouble(buf)
 	if err != nil {
 		return nil, d.parseError(nil, fmt.Sprintf("float conversion: %v", err))
 	}
+	return binary.LittleEndian.AppendUint64(out, bits), nil
+}
+
+// The parseNumber functions have no side effects, so convertCompactNumber can
+// try them and decline.
+
+func parseNumberInt(buf []byte) (int32, error) {
+	n, ok := parseShortInt(buf)
+	if !ok || n < math.MinInt32 || n > math.MaxInt32 {
+		var err error
+		n, err = strconv.ParseInt(string(buf), 10, 32)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return int32(n), nil
+}
+
+func parseNumberLong(buf []byte) (int64, error) {
+	if n, ok := parseShortInt(buf); ok {
+		return n, nil
+	}
+	return strconv.ParseInt(string(buf), 10, 64)
+}
+
+// parseNumberDouble returns the bits of the float64, with NaN in canonical
+// form.
+func parseNumberDouble(buf []byte) (uint64, error) {
+	n, err := strconv.ParseFloat(string(buf), 64)
+	if err != nil {
+		return 0, err
+	}
 	// Go's NaN includes a payload, which is not canonical per the Extended JSON
 	// specification, so we swap in the proper NaN.
-	bits := math.Float64bits(n)
 	if math.IsNaN(n) {
-		bits = canonicalNaN
+		return canonicalNaN, nil
 	}
-	return binary.LittleEndian.AppendUint64(out, bits), nil
+	return math.Float64bits(n), nil
 }
 
 // convertNumberDouble starts after the `"$numberDouble"` key.

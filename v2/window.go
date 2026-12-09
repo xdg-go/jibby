@@ -37,8 +37,10 @@ func (d *Decoder) syncWindow() {
 	}
 }
 
-// unconsumed returns the buffered bytes not yet consumed, without I/O.
+// unconsumed returns the buffered bytes not yet consumed, without I/O.  Like
+// peek, it prevents a following unreadByte.
 func (d *Decoder) unconsumed() []byte {
+	d.canUnread = false
 	return d.window[d.consumed:]
 }
 

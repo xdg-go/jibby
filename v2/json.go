@@ -463,10 +463,11 @@ func parseShortInt(buf []byte) (int64, bool) {
 	return n, true
 }
 
-// convertCString starts after the opening quote of a string.  It peeks ahead in
-// 64 byte chunks, consuming input when writing to the output.  It handles JSON
-// string escape sequences, which may require consuming a partial chunk and
-// peeking ahead to see the rest of an escape sequence.  When finished, the
+// convertCString starts after the opening quote of a string.  It scans
+// everything buffered, peeking at least 64 bytes when less is buffered, and
+// consumes input as it writes to the output.  It handles JSON string escape
+// sequences, which may require consuming part of the buffer and peeking ahead
+// to see the rest of an escape sequence.  When finished, the
 // string and its closing quote have been consumed from the input.
 func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 	var terminated bool
