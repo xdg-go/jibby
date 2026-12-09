@@ -37,7 +37,7 @@ func stringSpecialMask(x uint64) uint64 {
 // nonZeroBytes flags the nonzero bytes of x.  Every flag is exact: adding
 // 0x7F to a byte's low seven bits cannot carry into the next byte.
 func nonZeroBytes(x uint64) uint64 {
-	return ((x&swarLows)+swarLows | x) & swarHighs
+	return ((x & swarLows) + swarLows | x) & swarHighs
 }
 
 // nonWhitespaceMask flags the bytes of x that are not JSON white space.
