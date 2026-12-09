@@ -1102,9 +1102,11 @@ func (d *Decoder) convertDBPointer(out []byte) ([]byte, error) {
 				return nil, err
 			}
 			// Value must be of type object ID.  Read the value into a temporary
-			// buffer, reserving the first byte for discovered type.  Copy the
-			// start of the reader for error reporting.
-			peek := d.copyPeek(parseErrorContextLength)
+			// buffer, reserving the first byte for discovered type.  The type
+			// is known only after the value is consumed, so copy the start of
+			// the value for error context.
+			peek, _ := d.json.Peek(parseErrorContextLength)
+			peek = append([]byte(nil), peek...)
 
 			id, err = d.convertValue(id, 0)
 			if err != nil {
@@ -1562,10 +1564,7 @@ func (d *Decoder) convertRegularExpression(out []byte) ([]byte, error) {
 				return nil, err
 			}
 
-			// Copy options to separate data for validation/sorting.  Keep
-			// a copy of the original reader for error reporting.
-			peek := d.copyPeek(parseErrorContextLength)
-
+			// Copy options to separate data for validation/sorting.
 			scratchP := d.scratchPool.Get().(*[]byte)
 			defer func() { d.scratchPool.Put(scratchP) }()
 			options = (*scratchP)[0:0]
@@ -1578,11 +1577,11 @@ func (d *Decoder) convertRegularExpression(out []byte) ([]byte, error) {
 				return nil, err
 			}
 
-			// sort/validate
+			// sort/validate; options keeps its input order on error
 			if len(options) > 1 {
 				err = sortOptions(options[0 : len(options)-1])
 				if err != nil {
-					return nil, d.parseError(peek, err.Error())
+					return nil, d.parseError(options[0:len(options)-1], err.Error())
 				}
 			}
 
@@ -1693,8 +1692,9 @@ func parseISO8601toEpochMillis(data []byte) (int64, error) {
 	return t.Unix()*1e3 + int64(t.Nanosecond())/1e6, nil
 }
 
+// sortOptions validates regular expression options, then sorts them in
+// place.  On error, opts is unchanged.
 func sortOptions(opts []byte) error {
-	sort.Slice(opts, func(i int, j int) bool { return opts[i] < opts[j] })
 	for i := range opts {
 		switch opts[i] {
 		case 'i', 'l', 'm', 's', 'u', 'x':
@@ -1702,6 +1702,7 @@ func sortOptions(opts []byte) error {
 			return fmt.Errorf("invalid regular expression option '%c'", opts[i])
 		}
 	}
+	sort.Slice(opts, func(i int, j int) bool { return opts[i] < opts[j] })
 	return nil
 }
 

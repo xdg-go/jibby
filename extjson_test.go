@@ -279,6 +279,11 @@ func TestExtJSON(t *testing.T) {
 			errStr: "invalid regular expression option '0'",
 		},
 		{
+			label:  "$regularExpression, illegal options error context",
+			input:  `{"a" : {"$regularExpression" : { "pattern": "abc", "options" : "i0"}}, "b": 1}`,
+			errStr: "parse error at `i0}}, \"b\":...`: invalid regular expression option '0'",
+		},
+		{
 			label:  "$regex string",
 			input:  `{"a" : {"$regex" : "abc", "$options" : "im"}}`,
 			output: "0F0000000B610061626300696D0000",
@@ -337,6 +342,11 @@ func TestExtJSON(t *testing.T) {
 			label:  "$dbPointer, short key",
 			input:  `{"":{"$dbPointer":{"":""}}}`,
 			errStr: `string shorter than expected minimum length`,
+		},
+		{
+			label:  "$dbPointer, $id not ObjectID error context",
+			input:  `{"a": {"$dbPointer": {"$id": "abcdefghijklmnop", "$ref": "b"}}}`,
+			errStr: "parse error at ` \"abcdefgh`: $dbPointer.$id must be BSON type 7, not type 2",
 		},
 		{
 			label:  "$date, numberLong",

@@ -508,28 +508,6 @@ func (d *Decoder) parseError(startingAt []byte, msg string) error {
 	return &ParseError{fmt.Sprintf("parse error: %s", msg)}
 }
 
-// copyPeek returns a copy of a Peek into the start of the buffer.
-func (d *Decoder) copyPeek(length int) []byte {
-	buf, _ := d.json.Peek(length)
-	if len(buf) == 0 {
-		return nil
-	}
-
-	var out []byte
-
-	scratchP := d.scratchPool.Get().(*[]byte)
-	defer func() { d.scratchPool.Put(scratchP) }()
-	if len(*scratchP) < len(buf) {
-		out = make([]byte, len(buf))
-		scratchP = &out
-	} else {
-		out = (*scratchP)[0:len(buf)]
-	}
-
-	copy(out, buf)
-	return out
-}
-
 // Unmarshal converts a single JSON object to a BSON document.  The function
 // takes an output buffer as an argument.  If the buffer is not large enough, a
 // new buffer will be allocated on demand.  The final buffer is returned, just

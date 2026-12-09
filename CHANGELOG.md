@@ -1,5 +1,21 @@
 # Changelog
 
+## v2/v2.0.1 - 2026-12-09
+
+### Fixes
+
+- The parse error for an invalid `$regularExpression` option now quotes the
+  input.  It quoted the sorted options instead, because a scratch buffer was
+  reused while still in use.
+
+## v0.1.11 - 2026-12-09
+
+### Fixes
+
+- The parse error for an invalid `$regularExpression` option now quotes the
+  input.  It quoted the sorted options instead, because a scratch buffer was
+  reused while still in use.
+
 ## v2/v2.0.0 - 2026-12-08
 
 First release of the `github.com/xdg-go/jibby/v2` module.
