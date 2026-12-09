@@ -35,6 +35,8 @@
 - Compact `$numberInt`, `$numberLong` and `$numberDouble` objects, the usual
   form of canonical Extended JSON, take a fast path, speeding up canonical
   input by 10–30%.
+- String and white space scanning test eight bytes at a time.  Long strings
+  decode about 75% faster.
 
 ## v2/v2.0.0 - 2026-12-08
 

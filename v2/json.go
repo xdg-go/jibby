@@ -503,9 +503,7 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 	INNER:
 		for i = 0; i < len(buf); i++ {
 			runStart := i
-			for i < len(buf) && !stringSpecialByte[buf[i]] {
-				i++
-			}
+			i = scanStringRun(buf, i)
 			out = append(out, buf[runStart:i]...)
 			if i == len(buf) {
 				break

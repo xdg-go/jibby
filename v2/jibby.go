@@ -173,15 +173,20 @@ func (d *Decoder) Decode(buf []byte) ([]byte, error) {
 // Any error that occurs is returned without wrapping.
 func (d *Decoder) readAfterWS() (byte, error) {
 	for {
-		for d.consumed < len(d.window) {
+		// Compact JSON rarely has white space, so check one byte before
+		// scanning.  All white space bytes are <= ' '.
+		if d.consumed < len(d.window) && d.window[d.consumed] > ' ' {
 			ch := d.window[d.consumed]
 			d.consumed++
-			switch ch {
-			case ' ', '\t', '\n', '\r':
-			default:
-				d.canUnread = true
-				return ch, nil
-			}
+			d.canUnread = true
+			return ch, nil
+		}
+		d.consumed = skipWhitespace(d.window, d.consumed)
+		if d.consumed < len(d.window) {
+			ch := d.window[d.consumed]
+			d.consumed++
+			d.canUnread = true
+			return ch, nil
 		}
 		if err := d.fillWindow(); err != nil {
 			// Don't use newReadError here as we don't know if there must be
