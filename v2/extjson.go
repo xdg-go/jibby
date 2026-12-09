@@ -81,6 +81,10 @@ func (d *Decoder) handleExtJSON(out []byte, typeBytePos int) ([]byte, error) {
 		return nil, nil
 	}
 
+	if out, ok := d.convertCompactNumber(out, typeBytePos); ok {
+		return out, nil
+	}
+
 	// Isolate key
 	quotePos := bytes.IndexByte(buf, '"')
 	if quotePos < 0 {
@@ -1167,14 +1171,10 @@ func (d *Decoder) convertNumberInt(out []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	n, err := strconv.ParseInt(string(buf), 10, 32)
+	out, err = d.appendNumberInt(out, buf)
 	if err != nil {
-		return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
+		return nil, err
 	}
-	var x [4]byte
-	xs := x[0:4]
-	binary.LittleEndian.PutUint32(xs, uint32(n))
-	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
 	_, _ = d.discard(len(buf) + 1)
@@ -1360,14 +1360,10 @@ func (d *Decoder) convertNumberLong(out []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	n, err := strconv.ParseInt(string(buf), 10, 64)
+	out, err = d.appendNumberLong(out, buf)
 	if err != nil {
-		return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
+		return nil, err
 	}
-	var x [8]byte
-	xs := x[0:8]
-	binary.LittleEndian.PutUint64(xs, uint64(n))
-	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
 	_, _ = d.discard(len(buf) + 1)
@@ -1379,6 +1375,103 @@ func (d *Decoder) convertNumberLong(out []byte) ([]byte, error) {
 	}
 
 	return out, nil
+}
+
+// convertCompactNumber is a fast path for $numberInt, $numberLong and
+// $numberDouble objects without white space, such as `{"$numberInt":"5"}`,
+// the usual form of canonical Extended JSON.  It starts at the key's opening
+// quote and matches the whole object in the input window.  For anything else,
+// including invalid values, it consumes nothing and returns false, leaving the
+// general path to convert or report it.
+func (d *Decoder) convertCompactNumber(out []byte, typeBytePos int) ([]byte, bool) {
+	// Value length limits match the general path's peekBoundedQuote calls.
+	input := d.unconsumed()
+	var prefix []byte
+	var maxValueLen int
+	var bsonType byte
+	switch {
+	case bytes.HasPrefix(input, compactNumberDouble):
+		prefix, maxValueLen, bsonType = compactNumberDouble, doublePeekWidth-1, bsonDouble
+	case bytes.HasPrefix(input, compactNumberInt):
+		prefix, maxValueLen, bsonType = compactNumberInt, 11, bsonInt32
+	case bytes.HasPrefix(input, compactNumberLong):
+		prefix, maxValueLen, bsonType = compactNumberLong, 20, bsonInt64
+	default:
+		return nil, false
+	}
+
+	// The value must be followed by its closing quote and the closing brace.
+	rest := input[len(prefix):]
+	if len(rest) > maxValueLen+2 {
+		rest = rest[:maxValueLen+2]
+	}
+	valueLen := bytes.IndexByte(rest, '"')
+	if valueLen < 1 || valueLen+1 >= len(rest) || rest[valueLen+1] != '}' {
+		return nil, false
+	}
+	value := rest[:valueLen]
+
+	var converted []byte
+	var err error
+	switch bsonType {
+	case bsonDouble:
+		converted, err = d.appendNumberDouble(out, value)
+	case bsonInt32:
+		converted, err = d.appendNumberInt(out, value)
+	default:
+		converted, err = d.appendNumberLong(out, value)
+	}
+	if err != nil {
+		return nil, false
+	}
+
+	overwriteTypeByte(converted, typeBytePos, bsonType)
+	_, _ = d.discard(len(prefix) + valueLen + 2)
+	return converted, true
+}
+
+// appendNumberInt appends the int32 in the quoted string value of a
+// $numberInt.
+func (d *Decoder) appendNumberInt(out []byte, buf []byte) ([]byte, error) {
+	n, ok := parseShortInt(buf)
+	if !ok || n < math.MinInt32 || n > math.MaxInt32 {
+		var err error
+		n, err = strconv.ParseInt(string(buf), 10, 32)
+		if err != nil {
+			return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
+		}
+	}
+	return binary.LittleEndian.AppendUint32(out, uint32(n)), nil
+}
+
+// appendNumberLong appends the int64 in the quoted string value of a
+// $numberLong.
+func (d *Decoder) appendNumberLong(out []byte, buf []byte) ([]byte, error) {
+	n, ok := parseShortInt(buf)
+	if !ok {
+		var err error
+		n, err = strconv.ParseInt(string(buf), 10, 64)
+		if err != nil {
+			return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
+		}
+	}
+	return binary.LittleEndian.AppendUint64(out, uint64(n)), nil
+}
+
+// appendNumberDouble appends the float64 in the quoted string value of a
+// $numberDouble.
+func (d *Decoder) appendNumberDouble(out []byte, buf []byte) ([]byte, error) {
+	n, err := strconv.ParseFloat(string(buf), 64)
+	if err != nil {
+		return nil, d.parseError(nil, fmt.Sprintf("float conversion: %v", err))
+	}
+	// Go's NaN includes a payload, which is not canonical per the Extended JSON
+	// specification, so we swap in the proper NaN.
+	bits := math.Float64bits(n)
+	if math.IsNaN(n) {
+		bits = canonicalNaN
+	}
+	return binary.LittleEndian.AppendUint64(out, bits), nil
 }
 
 // convertNumberDouble starts after the `"$numberDouble"` key.
@@ -1400,21 +1493,10 @@ func (d *Decoder) convertNumberDouble(out []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	n, err := strconv.ParseFloat(string(buf), 64)
+	out, err = d.appendNumberDouble(out, buf)
 	if err != nil {
-		return nil, d.parseError(nil, fmt.Sprintf("float conversion: %v", err))
+		return nil, err
 	}
-
-	var x [8]byte
-	xs := x[0:8]
-	// Go's NaN includes a payload, which is not canonical per the Extended JSON
-	// specification, so we swap in the proper NaN.
-	if math.IsNaN(n) {
-		binary.LittleEndian.PutUint64(xs, canonicalNaN)
-	} else {
-		binary.LittleEndian.PutUint64(xs, math.Float64bits(n))
-	}
-	out = append(out, xs...)
 
 	// Discard buffer and trailing quote
 	_, _ = d.discard(len(buf) + 1)

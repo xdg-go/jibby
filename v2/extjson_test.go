@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/ioutil"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -689,4 +690,59 @@ func testParseErrorCorpusCases(t *testing.T, name string, cases []parseErrorCorp
 			})
 		}
 	})
+}
+
+// TestCompactNumberFastPath checks that compact $numberInt, $numberLong and
+// $numberDouble objects, which take a fast path, decode exactly like the same
+// objects with white space, which take the general path.
+func TestCompactNumberFastPath(t *testing.T) {
+	values := []struct {
+		key   string
+		value string
+	}{
+		{"$numberInt", "0"},
+		{"$numberInt", "-42"},
+		{"$numberInt", "+42"},
+		{"$numberInt", "007"},
+		{"$numberInt", "2147483647"},
+		{"$numberInt", "-2147483648"},
+		{"$numberInt", "2147483648"},
+		{"$numberInt", "12345678901"},
+		{"$numberInt", "1.5"},
+		{"$numberInt", ""},
+		{"$numberInt", "abc"},
+		{"$numberLong", "1"},
+		{"$numberLong", "-123456789012345678"},
+		{"$numberLong", "9223372036854775807"},
+		{"$numberLong", "-9223372036854775808"},
+		{"$numberLong", "9223372036854775808"},
+		{"$numberLong", "123456789012345678901"},
+		{"$numberDouble", "1.0"},
+		{"$numberDouble", "-1.23456789012345e-300"},
+		{"$numberDouble", "Infinity"},
+		{"$numberDouble", "-Infinity"},
+		{"$numberDouble", "NaN"},
+		{"$numberDouble", "1e400"},
+		{"$numberDouble", "0x1p-2"},
+		{"$numberDouble", "one"},
+		{"$numberDouble", "0." + strings.Repeat("0", 340) + "1"},
+		{"$numberDouble", strings.Repeat("1", 400)},
+	}
+	// Error context quotes the input, which differs by white space, so
+	// compare errors without it.
+	errContext := regexp.MustCompile("at `[^`]*`")
+	decode := func(s string) string {
+		got, err := UnmarshalExtJSON([]byte(s), nil)
+		if err != nil {
+			return "error: " + errContext.ReplaceAllString(err.Error(), "")
+		}
+		return hex.EncodeToString(got)
+	}
+	for _, v := range values {
+		compact := fmt.Sprintf(`{"a":{"%s":"%s"},"b":[{"%s":"%s"}]}`, v.key, v.value, v.key, v.value)
+		spaced := fmt.Sprintf(`{"a":{"%s" : "%s" },"b":[{"%s" : "%s" }]}`, v.key, v.value, v.key, v.value)
+		if got, want := decode(compact), decode(spaced); got != want {
+			t.Errorf("%s %q: compact gave %s; spaced gave %s", v.key, v.value, got, want)
+		}
+	}
 }

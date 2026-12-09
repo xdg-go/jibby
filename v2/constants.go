@@ -89,6 +89,12 @@ var jsonUndefined = []byte{'$', 'u', 'n', 'd', 'e', 'f', 'i', 'n', 'e', 'd'}
 var jsonNumberLong = []byte{'$', 'n', 'u', 'm', 'b', 'e', 'r', 'L', 'o', 'n', 'g'}
 var jsonNumberDouble = []byte{'$', 'n', 'u', 'm', 'b', 'e', 'r', 'D', 'o', 'u', 'b', 'l', 'e'}
 var jsonNumberDecimal = []byte{'$', 'n', 'u', 'm', 'b', 'e', 'r', 'D', 'e', 'c', 'i', 'm', 'a', 'l'}
+
+// Compact canonical number prefixes, from the key's opening quote through the
+// value's opening quote, for the convertCompactNumber fast path.
+var compactNumberInt = []byte(`"$numberInt":"`)
+var compactNumberLong = []byte(`"$numberLong":"`)
+var compactNumberDouble = []byte(`"$numberDouble":"`)
 var jsonRegularExpression = []byte{'$', 'r', 'e', 'g', 'u', 'l', 'a', 'r', 'E', 'x', 'p', 'r', 'e', 's', 's', 'i', 'o', 'n'}
 
 // Extended JSON type-specific byte patterns.
