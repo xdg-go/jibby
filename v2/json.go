@@ -288,7 +288,7 @@ func (d *Decoder) convertArrayElement(out []byte, index int) ([]byte, error) {
 	if index < len(arrayKey) {
 		out = append(out, arrayKey[index]...)
 	} else {
-		out = append(out, []byte(strconv.Itoa(index))...)
+		out = strconv.AppendInt(out, int64(index), 10)
 	}
 	out = append(out, nullByte)
 
@@ -406,13 +406,17 @@ func (d *Decoder) convertFloat(out []byte, typeBytePos int, buf []byte) ([]byte,
 // convertInt converts the integer number in the buffer.  It does not consume
 // any of the input.
 func (d *Decoder) convertInt(out []byte, typeBytePos int, buf []byte) ([]byte, error) {
-	n, err := strconv.ParseInt(string(buf), 10, 64)
-	if err != nil {
-		if strings.Contains(err.Error(), strconv.ErrRange.Error()) {
-			// Doesn't fit in int64, so treat as float
-			return d.convertFloat(out, typeBytePos, buf)
+	n, ok := parseShortInt(buf)
+	if !ok {
+		var err error
+		n, err = strconv.ParseInt(string(buf), 10, 64)
+		if err != nil {
+			if strings.Contains(err.Error(), strconv.ErrRange.Error()) {
+				// Doesn't fit in int64, so treat as float
+				return d.convertFloat(out, typeBytePos, buf)
+			}
+			return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
 		}
-		return nil, d.parseError(nil, fmt.Sprintf("int conversion: %v", err))
 	}
 
 	if n < math.MinInt32 || n > math.MaxInt32 {
@@ -433,6 +437,32 @@ func (d *Decoder) convertInt(out []byte, typeBytePos int, buf []byte) ([]byte, e
 	return out, nil
 }
 
+// parseShortInt parses an optionally negative decimal integer of at most 18
+// digits, which cannot overflow int64.  It returns false for anything else,
+// leaving errors and longer numbers to strconv.
+func parseShortInt(buf []byte) (int64, bool) {
+	digits := buf
+	neg := len(digits) > 0 && digits[0] == '-'
+	if neg {
+		digits = digits[1:]
+	}
+	if len(digits) == 0 || len(digits) > 18 {
+		return 0, false
+	}
+	var n int64
+	for _, c := range digits {
+		c -= '0'
+		if c > 9 {
+			return 0, false
+		}
+		n = n*10 + int64(c)
+	}
+	if neg {
+		n = -n
+	}
+	return n, true
+}
+
 // convertCString starts after the opening quote of a string.  It peeks ahead in
 // 64 byte chunks, consuming input when writing to the output.  It handles JSON
 // string escape sequences, which may require consuming a partial chunk and
@@ -449,8 +479,12 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 	var charsNeeded = 1
 
 	for !terminated {
-		// peek ahead 64 bytes
-		buf, err := d.json.Peek(64)
+		// Peek at everything already buffered, or at least 64 bytes.
+		peekLen := d.json.Buffered()
+		if peekLen < 64 {
+			peekLen = 64
+		}
+		buf, err := d.json.Peek(peekLen)
 		if err != nil {
 			// here, io.EOF is OK, since we're only peeking and may hit end of
 			// object
@@ -468,6 +502,15 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 		var i int
 	INNER:
 		for i = 0; i < len(buf); i++ {
+			runStart := i
+			for i < len(buf) && !stringSpecialByte[buf[i]] {
+				i++
+			}
+			out = append(out, buf[runStart:i]...)
+			if i == len(buf) {
+				break
+			}
+
 			switch buf[i] {
 			case '\\':
 				// need at least two chars in buf
@@ -579,11 +622,8 @@ func (d *Decoder) convertCString(out []byte) ([]byte, error) {
 				terminated = true
 				break INNER
 			default:
-				if buf[i] < ' ' {
-					_, _ = d.json.Discard(i)
-					return nil, d.parseError(nil, "control characters not allowed in strings")
-				}
-				out = append(out, buf[i])
+				_, _ = d.json.Discard(i)
+				return nil, d.parseError(nil, "control characters not allowed in strings")
 			}
 		}
 

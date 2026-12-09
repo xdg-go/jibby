@@ -20,6 +20,16 @@
   it.  The option was dropped, so `"$options": "i"` decoded with no options,
   and an invalid single option such as `"0"` went unreported.
 
+## Unreleased (v2)
+
+### Performance
+
+- Strings decode about 2x faster: literal runs are copied in bulk rather than
+  byte by byte.
+- Integers of up to 18 digits are parsed without `strconv`, speeding up
+  integer-heavy input by about 20%.
+- Arrays with more than 1000 elements no longer allocate for each key.
+
 ## v2/v2.0.0 - 2026-12-08
 
 First release of the `github.com/xdg-go/jibby/v2` module.

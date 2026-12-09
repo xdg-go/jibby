@@ -324,6 +324,9 @@ func (d *Decoder) peekNumber() ([]byte, bool, error) {
 	var i int
 LOOP:
 	for i = 0; i < len(buf); i++ {
+		if buf[i] >= '0' && buf[i] <= '9' {
+			continue
+		}
 		switch buf[i] {
 		case 'e', 'E':
 			isFloat = true
