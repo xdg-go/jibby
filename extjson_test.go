@@ -314,6 +314,16 @@ func TestExtJSON(t *testing.T) {
 			errStr: "invalid regular expression option '0'",
 		},
 		{
+			label:  "$regex string, single option",
+			input:  `{"a" : {"$regex" : "abc", "$options" : "i"}}`,
+			output: "0E0000000B610061626300690000",
+		},
+		{
+			label:  "$regex string, single illegal option",
+			input:  `{"a" : {"$regex" : "abc", "$options" : "0"}}`,
+			errStr: "invalid regular expression option '0'",
+		},
+		{
 			label:  "$regex document",
 			input:  `{"a" : { "$regex": {"$regularExpression" : { "pattern": "abc", "options" : "im"}}, "$options" : "s"}}`,
 			output: "2c000000036100240000000b2472656765780061626300696d0002246f7074696f6e73000200000073000000",

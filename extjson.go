@@ -659,7 +659,7 @@ func (d *Decoder) convertRegexOptionsSlowPath(out []byte, typeBytePos int) ([]by
 	out = append(out, nullByte)
 
 	opts := []byte(optionsValue.StringValue())
-	if len(opts) > 1 {
+	if len(opts) > 0 {
 		err = sortOptions(opts)
 		if err != nil {
 			return nil, err
