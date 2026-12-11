@@ -277,7 +277,7 @@ func TestExtJSON(t *testing.T) {
 		{
 			label:  "$regularExpression, illegal options",
 			input:  `{"a" : {"$regularExpression" : { "pattern": "abc", "options" : "i0"}}}`,
-			errStr: "invalid regular expression option '0'",
+			errStr: "parse error at `i0}}}`: invalid regular expression option '0'",
 		},
 		{
 			label:  "$regularExpression, illegal options error context",

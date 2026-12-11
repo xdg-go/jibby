@@ -526,8 +526,15 @@ func (d *Decoder) parseError(startingAt []byte, msg string) error {
 			startingAt = append(startingAt, '.', '.', '.')
 		}
 	}
-	if len(startingAt) > 0 {
-		return &ParseError{msg: fmt.Sprintf("parse error at `%s`: %s", startingAt, msg)}
+	return parseErrorAt(startingAt, msg)
+}
+
+// parseErrorAt returns an error with a message, quoting context as is.  Use it
+// for context copied before the input was consumed, which parseError would
+// extend with input that follows.
+func parseErrorAt(context []byte, msg string) error {
+	if len(context) > 0 {
+		return &ParseError{msg: fmt.Sprintf("parse error at `%s`: %s", context, msg)}
 	}
 	return &ParseError{fmt.Sprintf("parse error: %s", msg)}
 }

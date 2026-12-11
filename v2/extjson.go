@@ -1115,7 +1115,7 @@ func (d *Decoder) convertDBPointer(out []byte) ([]byte, error) {
 				return nil, err
 			}
 			if id[0] != bsonObjectID {
-				return nil, d.parseError(peek, fmt.Sprintf("$dbPointer.$id must be BSON type %d, not type %d", bsonObjectID, id[0]))
+				return nil, parseErrorAt(peek, fmt.Sprintf("$dbPointer.$id must be BSON type %d, not type %d", bsonObjectID, id[0]))
 			}
 
 			// If we haven't seen the other key, we expect to see a separator.
