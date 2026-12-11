@@ -5,8 +5,7 @@
 ### Fixes
 
 - The parse error for an invalid `$regularExpression` option now quotes the
-  input.  It quoted the sorted options instead, because a scratch buffer was
-  reused while still in use.
+  input correctly.
 - Legacy `{"$regex": ..., "$options": ...}` with a single option now keeps
   it.  The option was dropped, so `"$options": "i"` decoded with no options,
   and an invalid single option such as `"0"` went unreported.
@@ -16,8 +15,7 @@
 ### Fixes
 
 - The parse error for an invalid `$regularExpression` option now quotes the
-  input.  It quoted the sorted options instead, because a scratch buffer was
-  reused while still in use.
+  input correctly.
 - Legacy `{"$regex": ..., "$options": ...}` with a single option now keeps
   it.  The option was dropped, so `"$options": "i"` decoded with no options,
   and an invalid single option such as `"0"` went unreported.
