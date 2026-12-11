@@ -111,43 +111,56 @@ Go's numerical precision or with invalid/unsupported Unicode encoding.
 
 # Performance
 
-Performance varies based on the shape of the input data.
+Performance varies with the shape of the input.  The table shows throughput
+in MB/s for the v2 module on an Apple M4 with Go 1.27.  Absolute figures
+depend on hardware; the ratios between columns are what carry over.
 
-For a 92 MB mixed JSON dataset with some extended JSON:
-```
-           jibby 283.46 MB/s
-   jibby extjson 207.42 MB/s
-   driver bsonrw 43.77 MB/s
-naive json->bson 43.25 MB/s
+| Dataset | Size | jibby | jibby extjson | driver extjson | naive json->bson | extjson vs driver |
+|---|---:|---:|---:|---:|---:|---:|
+| twitter | 0.6 MB | 974 | 969 | 154 | 128 | 6.3× |
+| citm_catalog | 1.7 MB | 1233 | 1177 | 171 | 164 | 6.9× |
+| canada | 2.3 MB | 273 | 272 | 73 | 74 | 3.7× |
+| twitter-canonical | 0.5 MB | – | 923 | 122 | 90 | 7.6× |
+| text | 21 MB | 2961 | 3009 | 257 | 234 | 11.7× |
+| ints | 31 MB | 384 | 374 | 53 | 49 | 7.1× |
+
+The datasets:
+
+- `twitter`, `citm_catalog` and `canada` are standard JSON parser benchmarks,
+  from simdjson's [`jsonexamples`](https://github.com/simdjson/simdjson/tree/master/jsonexamples).
+  `twitter` is API responses, with many strings and much non-ASCII text.
+  `citm_catalog` is pretty-printed, with many small objects and integers.
+  `canada` is GeoJSON, almost all floating-point coordinates; it is jibby's
+  slowest case, because each number goes through `strconv.ParseFloat`.
+- `twitter-canonical` is `twitter` converted to canonical Extended JSON, in
+  which every number is a wrapper such as `{"$numberInt":"5"}`.  The plain
+  `jibby` column is blank: without Extended JSON, jibby decodes the wrappers
+  as ordinary subdocuments, which is different output.
+- `text` and `ints` are synthetic streams of small documents: `text` holds
+  long string values with some escapes and non-ASCII UTF-8, and `ints` holds
+  only integer values.
+
+The `jibby` and `jibby extjson` columns are jibby without and with Extended
+JSON enabled.  The `driver extjson` column uses the MongoDB Go driver v2 in
+streaming mode, decoding each document into `bson.Raw` from
+`bson.NewExtJSONValueReader`.  The `naive json->bson` column uses Go's
+`encoding/json` to decode to `map[string]interface{}`, then the driver's
+`bson.Marshal`.  The last column divides `jibby extjson` by `driver extjson`,
+since both accept Extended JSON.
+
+To reproduce, put the datasets in `v2/testdata/bench` and run the benchmark
+tool on each file:
+
+```sh
+# Download twitter.json, citm_catalog.json and canada.json from simdjson's
+# jsonexamples into v2/testdata/bench, then:
+go -C v2 run ./testdata/benchgen              # writes text.json, ints.json and others
+go -C v2 run ./testdata/benchcanon testdata/bench/twitter.json
+go -C v2 run ./testdata/jibbyperf testdata/bench/twitter.json
 ```
 
-For a 4.3 MB pure JSON dataset with lots of arrays:
-```
-           jibby 107.15 MB/s
-   jibby extjson 123.76 MB/s
-   driver bsonrw 25.68 MB/s
-naive json->bson 32.78 MB/s
-```
-
-For a 1 GB JSON dataset with small documents (~130 bytes) with only integer values:
-```
-           jibby 97.55 MB/s
-   jibby extjson 97.44 MB/s
-   driver bsonrw 18.20 MB/s
-naive json->bson 14.51 MB/s
-```
-
-The `jibby` and `jibby extjson` figures are jibby without and with extended
-JSON enabled, respectively.  The `driver bsonrw` figures use the MongoDB Go
-driver in a streaming mode with `bsonrw.NewExtJSONValueReader`.  The `naive
-json->bson` figures use Go's `encoding/json` to decode to
-`map[string]interface{}` and the Go driver's `bson.Marshal` function.
-
-These figures come from the root module's benchmark tool,
-`testdata/jibbyperf`.  The v2 module's copy, `v2/testdata/jibbyperf`, labels
-the driver figure `driver extjson`, because driver v2 merged `bsonrw` into
-`bson`; it decodes each document into `bson.Raw` from
-`bson.NewExtJSONValueReader`.
+The tool reports each decoder's median throughput over at least five passes
+and one second, after a warm-up pass.
 
 # Copyright and License
 

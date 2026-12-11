@@ -113,7 +113,7 @@ func testPassingConversion(t *testing.T, f string, allowedErrStrings []string) {
 		t.Fatalf("error reading %s: %v", f, err)
 	}
 	text = objectify(text)
-	jibbyGot, err := convertWithJibby(text)
+	jibbyGot, err := convertWithJibby(t, text)
 	if err != nil {
 		for _, v := range allowedErrStrings {
 			if strings.Contains(err.Error(), v) {
@@ -183,6 +183,23 @@ func testFailingConversion(t *testing.T, f string) {
 	if err == nil {
 		t.Fatalf("expected error but got none for '%s' ('%s')", string(text), hex.EncodeToString(jibbyGot))
 	}
+
+	for _, size := range readChunkSizes {
+		chunkedErr := decodeStreamError(&chunkedReader{bytes.NewReader(text), size})
+		if errString(chunkedErr) != errString(err) {
+			t.Errorf("%d-byte reads: got error %q; single buffer gave %q", size, errString(chunkedErr), errString(err))
+		}
+	}
+}
+
+// decodeStreamError decodes documents from r until one fails, and returns
+// that error.
+func decodeStreamError(r io.Reader) error {
+	jib, err := NewDecoder(bufio.NewReader(r))
+	for err == nil {
+		_, err = jib.Decode(make([]byte, 0, 256))
+	}
+	return err
 }
 
 // TestStreaming has tests for document streams, including different formats,
@@ -402,4 +419,190 @@ func testDepthLimit(t *testing.T, input string) {
 		t.Fatalf("expected no error and got: %v", err)
 	}
 
+}
+
+// TestDecodeReaderPosition checks that Decode leaves the bufio.Reader
+// positioned just after the decoded object, and resumes correctly when the
+// caller reads from it between calls.
+func TestDecodeReaderPosition(t *testing.T) {
+	input := `{"a":"x"}  !{"b":1} rest`
+	r := bufio.NewReaderSize(strings.NewReader(input), 8192)
+	dec, err := NewDecoder(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = dec.Decode(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.Peek(r.Buffered()); string(got) != `  !{"b":1} rest` {
+		t.Fatalf("after first Decode, reader holds %q", got)
+	}
+
+	// Caller consumes the separator itself.
+	if _, err = r.Discard(3); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := dec.Decode(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "0c0000001062000100000000"; hex.EncodeToString(got) != want {
+		t.Fatalf("second Decode: got %x, want %s", got, want)
+	}
+	if rest, _ := r.Peek(r.Buffered()); string(rest) != ` rest` {
+		t.Fatalf("after second Decode, reader holds %q", rest)
+	}
+}
+
+// splitReader returns its input in two reads: the first n bytes, then the
+// rest.
+type splitReader struct {
+	input []byte
+	n     int
+}
+
+func (s *splitReader) Read(p []byte) (int, error) {
+	if len(s.input) == 0 {
+		return 0, io.EOF
+	}
+	n := s.n
+	if n == 0 || n > len(s.input) {
+		n = len(s.input)
+	}
+	n = copy(p, s.input[:n])
+	s.input = s.input[n:]
+	s.n = 0
+	return n, nil
+}
+
+// TestDecodeSplitReads ends the first read at every offset of each document.
+// A long string precedes each value, so scanning reaches the value with the
+// whole first read buffered, and the value straddles the end of the input
+// window at each offset in turn.
+func TestDecodeSplitReads(t *testing.T) {
+	pad := strings.Repeat("a", 100)
+	values := []string{
+		`"` + pad + `\ud83d\ude00z"`,
+		`"` + pad + `\ud83d\u00e9z"`,
+		`"` + pad + `\ud83dxyzwvuts"`,
+		`"` + pad + `\ud83d\nz"`,
+		`"` + pad + `\u00e9\n\"z"`,
+		`"` + pad + `\ud83d\uzzzz"`,
+		`{"$numberInt":"123"}`,
+		`{"$numberLong":"-1234567890123"}`,
+		`{"$numberDouble":"1.5e10"}`,
+		`{"$numberInt":"12x"}`,
+		`-12345.678e9`,
+		`123456789012345678901`,
+		`[` + strings.Repeat(" ", 40) + `true,` + strings.Repeat("\n", 20) + `null]`,
+	}
+	for _, v := range values {
+		input := []byte(`{"p":"` + pad + `","v":` + v + `}`)
+		for _, extJSON := range []bool{false, true} {
+			want, wantErr := decodeFirst(bytes.NewReader(input), extJSON, 200)
+			for n := 1; n < len(input); n++ {
+				got, err := decodeFirst(&splitReader{input, n}, extJSON, 200)
+				if errString(err) != errString(wantErr) || !bytes.Equal(got, want) {
+					t.Fatalf("%s with extJSON %v, split at %d:\ngot  %x, %v\nwant %x, %v", v, extJSON, n, got, err, want, wantErr)
+				}
+			}
+		}
+	}
+}
+
+// buffered returns the bytes r holds without reading more.
+func buffered(r *bufio.Reader) string {
+	b, _ := r.Peek(r.Buffered())
+	return string(b)
+}
+
+// TestDecodeReaderPositionArray checks the reader position after NewDecoder
+// and each Decode of a top-level array.
+func TestDecodeReaderPositionArray(t *testing.T) {
+	r := bufio.NewReaderSize(strings.NewReader(`  [{"a":1} , {"b":2}] rest`), 8192)
+	dec, err := NewDecoder(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := buffered(r); got != `{"a":1} , {"b":2}] rest` {
+		t.Fatalf("after NewDecoder, reader holds %q", got)
+	}
+
+	want := []string{` {"b":2}] rest`, ` rest`, ` rest`}
+	for i, w := range want {
+		_, err := dec.Decode(nil)
+		if i < 2 && err != nil {
+			t.Fatalf("Decode %d: %v", i+1, err)
+		}
+		if i == 2 && err != io.EOF {
+			t.Fatalf("Decode %d: got %v; want io.EOF", i+1, err)
+		}
+		if got := buffered(r); got != w {
+			t.Fatalf("after Decode %d, reader holds %q; want %q", i+1, got, w)
+		}
+	}
+}
+
+// TestDecodeReaderPositionAfterError pins where a failed Decode leaves the
+// reader.  The positions match the decoder before it read through a window;
+// they are not a documented contract.
+func TestDecodeReaderPositionAfterError(t *testing.T) {
+	cases := []struct {
+		input string
+		rest  string
+	}{
+		{`{"a":x} rest`, `} rest`},
+		{`{"a":1,} rest`, ` rest`},
+		{`{"a":"b\q"} rest`, `\q"} rest`},
+		{`{"a":12x} rest`, `12x} rest`},
+		{`[{"a":1} {"b":2}] rest`, `"b":2}] rest`},
+	}
+	for _, c := range cases {
+		r := bufio.NewReaderSize(strings.NewReader(c.input), 8192)
+		dec, err := NewDecoder(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = dec.Decode(nil); err == nil {
+			t.Fatalf("%s: expected error", c.input)
+		}
+		if got := buffered(r); got != c.rest {
+			t.Errorf("%s: reader holds %q; want %q", c.input, got, c.rest)
+		}
+	}
+}
+
+// TestDecodeReaderPositionAfterRefill has the caller read between Decode
+// calls in a way that makes bufio move its buffered bytes and read more, so
+// the next Decode must not reuse its old view of the buffer.
+func TestDecodeReaderPositionAfterRefill(t *testing.T) {
+	first := `{"p":"` + strings.Repeat("a", 8100) + `"}`
+	tail := strings.Repeat("x", 9000) // fills the refill, overwriting the old window bytes
+	r := bufio.NewReaderSize(strings.NewReader(first+`{"b":1}`+tail), 8192)
+	dec, err := NewDecoder(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = dec.Decode(nil); err != nil {
+		t.Fatal(err)
+	}
+	if r.Buffered() >= 300 {
+		t.Fatalf("test setup: %d bytes buffered; Peek(300) must refill", r.Buffered())
+	}
+	if b, err := r.Peek(300); err != nil || !strings.HasPrefix(string(b), `{"b":1}x`) {
+		t.Fatalf("caller Peek: got %.10q, %v", b, err)
+	}
+
+	got, err := dec.Decode(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "0c0000001062000100000000"; hex.EncodeToString(got) != want {
+		t.Fatalf("second Decode: got %x, want %s", got, want)
+	}
+	if rest, _ := io.ReadAll(r); string(rest) != tail {
+		t.Fatalf("after second Decode, reader holds %d bytes; want %d x's", len(rest), len(tail))
+	}
 }

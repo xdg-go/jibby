@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/ioutil"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -276,7 +277,7 @@ func TestExtJSON(t *testing.T) {
 		{
 			label:  "$regularExpression, illegal options",
 			input:  `{"a" : {"$regularExpression" : { "pattern": "abc", "options" : "i0"}}}`,
-			errStr: "invalid regular expression option '0'",
+			errStr: "parse error at `i0}}}`: invalid regular expression option '0'",
 		},
 		{
 			label:  "$regularExpression, illegal options error context",
@@ -607,7 +608,7 @@ func testValidCorpusCases(t *testing.T, name string, cases []validCorpusCase) {
 					compareCorpusUnmarshal(t, c.DegenerateExtJSON, c.CanonicalBSON)
 				}
 				if c.RelaxedExtJSON != "" {
-					fromJibby, err := convertWithJibby([]byte(c.RelaxedExtJSON))
+					fromJibby, err := convertWithJibby(t, []byte(c.RelaxedExtJSON))
 					if err != nil {
 						t.Fatalf("jibby decoding: %v", err)
 					}
@@ -644,6 +645,7 @@ func compareCorpusUnmarshal(t *testing.T, input string, output string) {
 	if err != nil {
 		t.Errorf("Decoding: %v", err)
 	}
+	checkChunkedDecode(t, []byte(input), true, 200, out, err)
 
 	// We expect only one document: check for EOF
 	buf := make([]byte, 0)
@@ -678,7 +680,7 @@ func testParseErrorCorpusCases(t *testing.T, name string, cases []parseErrorCorp
 			}
 			t.Run(c.Description, func(t *testing.T) {
 				t.Parallel()
-				_, err := convertWithJibby([]byte(c.Input))
+				_, err := convertWithJibby(t, []byte(c.Input))
 				if err == nil {
 					t.Fatalf("Expected error but got nil")
 				}
@@ -689,4 +691,122 @@ func testParseErrorCorpusCases(t *testing.T, name string, cases []parseErrorCorp
 			})
 		}
 	})
+}
+
+// TestCompactNumberFastPath checks that compact $numberInt, $numberLong and
+// $numberDouble objects, which take a fast path, decode exactly like the same
+// objects with white space, which take the general path.
+func TestCompactNumberFastPath(t *testing.T) {
+	values := []struct {
+		key   string
+		value string
+	}{
+		{"$numberInt", "0"},
+		{"$numberInt", "-42"},
+		{"$numberInt", "+42"},
+		{"$numberInt", "007"},
+		{"$numberInt", "2147483647"},
+		{"$numberInt", "-2147483648"},
+		{"$numberInt", "2147483648"},
+		{"$numberInt", "12345678901"},
+		{"$numberInt", "1.5"},
+		{"$numberInt", ""},
+		{"$numberInt", "abc"},
+		{"$numberLong", "1"},
+		{"$numberLong", "-123456789012345678"},
+		{"$numberLong", "9223372036854775807"},
+		{"$numberLong", "-9223372036854775808"},
+		{"$numberLong", "9223372036854775808"},
+		{"$numberLong", "123456789012345678901"},
+		{"$numberDouble", "1.0"},
+		{"$numberDouble", "-1.23456789012345e-300"},
+		{"$numberDouble", "Infinity"},
+		{"$numberDouble", "-Infinity"},
+		{"$numberDouble", "NaN"},
+		{"$numberDouble", "1e400"},
+		{"$numberDouble", "0x1p-2"},
+		{"$numberDouble", "one"},
+		{"$numberDouble", "0." + strings.Repeat("0", 340) + "1"},
+		{"$numberDouble", strings.Repeat("1", 400)},
+	}
+	// Error context quotes the input, which differs by white space, so
+	// compare errors without it.
+	errContext := regexp.MustCompile("at `[^`]*`")
+	decode := func(s string) string {
+		got, err := UnmarshalExtJSON([]byte(s), nil)
+		if err != nil {
+			return "error: " + errContext.ReplaceAllString(err.Error(), "")
+		}
+		return hex.EncodeToString(got)
+	}
+	for _, v := range values {
+		compact := fmt.Sprintf(`{"a":{"%s":"%s"},"b":[{"%s":"%s"}]}`, v.key, v.value, v.key, v.value)
+		spaced := fmt.Sprintf(`{"a":{"%s" : "%s" },"b":[{"%s" : "%s" }]}`, v.key, v.value, v.key, v.value)
+		if got, want := decode(compact), decode(spaced); got != want {
+			t.Errorf("%s %q: compact gave %s; spaced gave %s", v.key, v.value, got, want)
+		}
+	}
+}
+
+// TestConvertCompactNumber calls the fast path directly, checking what it
+// accepts and that it consumes nothing when it declines.
+func TestConvertCompactNumber(t *testing.T) {
+	accept := []struct {
+		input    string
+		bsonType byte
+		value    string
+		consumed int
+	}{
+		{`"$numberInt":"5"},"b":1}`, bsonInt32, "05000000", 17},
+		{`"$numberInt":"-2147483648"}`, bsonInt32, "00000080", 27},
+		{`"$numberLong":"-9"}`, bsonInt64, "f7ffffffffffffff", 19},
+		{`"$numberDouble":"1.5"}`, bsonDouble, "000000000000f83f", 22},
+	}
+	for _, c := range accept {
+		d := compactNumberDecoder(c.input)
+		out, ok := d.convertCompactNumber([]byte{0}, 0)
+		if !ok {
+			t.Errorf("%s: declined", c.input)
+			continue
+		}
+		if got, want := hex.EncodeToString(out), fmt.Sprintf("%02x%s", c.bsonType, c.value); got != want {
+			t.Errorf("%s: got %s; want %s", c.input, got, want)
+		}
+		if d.consumed != c.consumed {
+			t.Errorf("%s: consumed %d bytes; want %d", c.input, d.consumed, c.consumed)
+		}
+	}
+
+	decline := []string{
+		`"$numberInt":"5" }`,
+		`"$numberInt":"5","x":1}`,
+		`"$numberInt" : "5"}`,
+		`"$numberInt":"abc"}`,
+		`"$numberInt":""}`,
+		`"$numberInt":"2147483648"}`,
+		`"$numberInt":"123456789012"}`,
+		`"$numberLong":"123456789012345678901"}`,
+		`"$numberDouble":"1e400"}`,
+		`"$numberInt":"5"`,
+		`"$numberInt":"5`,
+		`"$numberDecimal":"5"}`,
+	}
+	for _, input := range decline {
+		d := compactNumberDecoder(input)
+		if _, ok := d.convertCompactNumber([]byte{0}, 0); ok {
+			t.Errorf("%s: accepted", input)
+		}
+		if d.consumed != 0 {
+			t.Errorf("%s: consumed %d bytes after declining", input, d.consumed)
+		}
+	}
+}
+
+// compactNumberDecoder returns a Decoder whose input window holds all of
+// input.
+func compactNumberDecoder(input string) *Decoder {
+	d := &Decoder{json: bufio.NewReader(strings.NewReader(input))}
+	_, _ = d.json.Peek(len(input))
+	d.refreshWindow()
+	return d
 }

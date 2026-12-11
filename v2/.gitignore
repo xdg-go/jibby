@@ -1,0 +1,2 @@
+# Generated benchmark data (go -C v2 run ./testdata/benchgen)
+testdata/bench/

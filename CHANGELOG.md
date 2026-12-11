@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased (v2)
+
+### Performance
+
+- Strings decode about 2x faster: literal runs are copied in bulk rather than
+  byte by byte.
+- Integers of up to 18 digits are parsed without `strconv`, speeding up
+  integer-heavy input by about 20%.
+- Arrays with more than 1000 elements no longer allocate for each key.
+- The decoder reads directly from the `bufio.Reader`'s buffer instead of
+  calling `ReadByte` for every character.  Pretty-printed input decodes up to
+  2x faster.
+- Compact `$numberInt`, `$numberLong` and `$numberDouble` objects, the usual
+  form of canonical Extended JSON, take a fast path, speeding up canonical
+  input by 10–30%.
+- String and white space scanning test eight bytes at a time.  Long strings
+  decode about 75% faster.
+
+### Changes
+
+- The decoder looks ahead by different amounts than before, so a read error
+  other than `io.EOF` may surface in a different `Decode` call, or not at all
+  when it follows the last document.
+
+### Fixes
+
+- The parse error for a `$dbPointer` `$id` of the wrong type no longer
+  repeats input in its context when the error is near the end of input.
+
 ## v2/v2.0.1 - 2026-12-09
 
 ### Fixes

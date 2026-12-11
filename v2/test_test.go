@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/hex"
+	"io"
 	"io/ioutil"
 	"strings"
 	"testing"
@@ -39,6 +40,7 @@ func testWithUnmarshal(t *testing.T, cases []unmarshalTestCase, extJSON bool) {
 			} else {
 				buf, err = Unmarshal([]byte(c.input), buf)
 			}
+			checkChunkedDecode(t, []byte(c.input), extJSON, 200, buf, err)
 			if c.errStr != "" {
 				var got string
 				if err != nil {
@@ -92,15 +94,64 @@ func getTestFiles(t *testing.T, dir, prefix, suffix string) []string {
 	return keep
 }
 
-func convertWithJibby(input []byte) ([]byte, error) {
-	jsonReader := bufio.NewReader(bytes.NewReader(input))
-	jib, err := NewDecoder(jsonReader)
+// convertWithJibby decodes the first Extended JSON document of input.  It
+// also checks that small reads give the same result.
+func convertWithJibby(t *testing.T, input []byte) ([]byte, error) {
+	t.Helper()
+	got, err := decodeFirst(bytes.NewReader(input), true, 1000)
+	checkChunkedDecode(t, input, true, 1000, got, err)
+	return got, err
+}
+
+// decodeFirst decodes the first document read from r.
+func decodeFirst(r io.Reader, extJSON bool, maxDepth int) ([]byte, error) {
+	jib, err := NewDecoder(bufio.NewReader(r))
 	if err != nil {
 		return nil, err
 	}
-	jib.ExtJSON(true)
-	jib.MaxDepth(1000)
+	jib.ExtJSON(extJSON)
+	jib.MaxDepth(maxDepth)
 	return jib.Decode(make([]byte, 0, 256))
+}
+
+// chunkedReader returns at most size bytes per Read.
+type chunkedReader struct {
+	r    io.Reader
+	size int
+}
+
+func (c *chunkedReader) Read(p []byte) (int, error) {
+	if len(p) > c.size {
+		p = p[:c.size]
+	}
+	return c.r.Read(p)
+}
+
+// Most tests buffer the whole input, so a value never straddles the end of
+// the decoder's input window.  Reading in small, odd-sized chunks forces the
+// window's refill paths and splits strings, escapes and numbers across
+// refills.
+var readChunkSizes = []int{1, 7, 61}
+
+// checkChunkedDecode fails t unless decoding input in small reads gives
+// wantOut and wantErr, the result of decoding it from a single buffer.
+func checkChunkedDecode(t *testing.T, input []byte, extJSON bool, maxDepth int, wantOut []byte, wantErr error) {
+	t.Helper()
+	for _, size := range readChunkSizes {
+		got, err := decodeFirst(&chunkedReader{bytes.NewReader(input), size}, extJSON, maxDepth)
+		if errString(err) != errString(wantErr) {
+			t.Errorf("%d-byte reads: got error %q; single buffer gave %q", size, errString(err), errString(wantErr))
+		} else if !bytes.Equal(got, wantOut) {
+			t.Errorf("%d-byte reads: got %x; single buffer gave %x", size, got, wantOut)
+		}
+	}
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 func convertWithGoDriver(input []byte) ([]byte, error) {
