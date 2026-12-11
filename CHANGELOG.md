@@ -1,25 +1,5 @@
 # Changelog
 
-## v2/v2.0.1 - 2026-12-09
-
-### Fixes
-
-- The parse error for an invalid `$regularExpression` option now quotes the
-  input correctly.
-- Legacy `{"$regex": ..., "$options": ...}` with a single option now keeps
-  it.  The option was dropped, so `"$options": "i"` decoded with no options,
-  and an invalid single option such as `"0"` went unreported.
-
-## v0.1.11 - 2026-12-09
-
-### Fixes
-
-- The parse error for an invalid `$regularExpression` option now quotes the
-  input correctly.
-- Legacy `{"$regex": ..., "$options": ...}` with a single option now keeps
-  it.  The option was dropped, so `"$options": "i"` decoded with no options,
-  and an invalid single option such as `"0"` went unreported.
-
 ## Unreleased (v2)
 
 ### Performance
@@ -46,9 +26,28 @@
 
 ### Fixes
 
-- Parse errors for an invalid `$regularExpression` option or a `$dbPointer`
-  `$id` of the wrong type no longer repeat input in their context when the
-  error is near the end of input.
+- The parse error for a `$dbPointer` `$id` of the wrong type no longer
+  repeats input in its context when the error is near the end of input.
+
+## v2/v2.0.1 - 2026-12-09
+
+### Fixes
+
+- The parse error for an invalid `$regularExpression` option now quotes the
+  input correctly.
+- Legacy `{"$regex": ..., "$options": ...}` with a single option now keeps
+  it.  The option was dropped, so `"$options": "i"` decoded with no options,
+  and an invalid single option such as `"0"` went unreported.
+
+## v0.1.11 - 2026-12-09
+
+### Fixes
+
+- The parse error for an invalid `$regularExpression` option now quotes the
+  input correctly.
+- Legacy `{"$regex": ..., "$options": ...}` with a single option now keeps
+  it.  The option was dropped, so `"$options": "i"` decoded with no options,
+  and an invalid single option such as `"0"` went unreported.
 
 ## v2/v2.0.0 - 2026-12-08
 
