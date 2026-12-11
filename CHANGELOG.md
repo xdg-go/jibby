@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (v2)
+## v2.0.2 - 2026-12-11
 
 ### Performance
 
@@ -29,7 +29,7 @@
 - The parse error for a `$dbPointer` `$id` of the wrong type no longer
   repeats input in its context when the error is near the end of input.
 
-## v2/v2.0.1 - 2026-12-09
+## v2.0.1 - 2026-12-09
 
 ### Fixes
 
@@ -49,7 +49,7 @@
   it.  The option was dropped, so `"$options": "i"` decoded with no options,
   and an invalid single option such as `"0"` went unreported.
 
-## v2/v2.0.0 - 2026-12-08
+## v2.0.0 - 2026-12-08
 
 First release of the `github.com/xdg-go/jibby/v2` module.
 
